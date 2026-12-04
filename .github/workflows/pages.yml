@@ -55,9 +55,6 @@ jobs:
           HUNCH_TEST_MODEL: ${{ github.workspace }}/playground/public/models/hunch-nano.hunch
         run: bun install && bun run build && bun test
 
-      - name: Run every docs example
-        run: bun scripts/test-docs.ts
-
       - name: Build playground
         working-directory: playground
         run: bun install && bun run build

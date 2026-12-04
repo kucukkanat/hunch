@@ -45,7 +45,7 @@ cargo install --git https://github.com/kucukkanat/hunch hunch-cli
 hunch serve triage.hunch   # http://127.0.0.1:8787/v1/decisions, /v1/chat/completions, /v1/messages
 ```
 
-Every code block in the docs is a complete program, and CI runs them all (`bun scripts/test-docs.ts`).
+Every code block in the docs is a complete program. Run them all locally with `bun scripts/test-docs.ts` (about 10 minutes).
 
 ## Repository
 
