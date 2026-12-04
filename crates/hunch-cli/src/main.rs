@@ -326,6 +326,12 @@ fn main() {
             let t = Instant::now();
             let mut last = String::new();
             let mut cb = |p: &Progress| {
+                if p.question == "(encoding)" {
+                    if p.epoch == p.epochs {
+                        eprintln!("  encoded {} examples", p.epochs);
+                    }
+                    return;
+                }
                 if p.epoch == p.epochs || p.epoch % 10 == 0 {
                     let line = format!(
                         "  {:<20} epoch {:>3}/{} loss {:.4}",
