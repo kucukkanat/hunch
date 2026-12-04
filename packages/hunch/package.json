@@ -1,0 +1,24 @@
+{
+  "name": "hunch",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "description": "Tiny models for typed decisions (Jev-compatible) and entity extraction. Runs in the browser, Bun and Node.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }
+  },
+  "files": ["dist", "wasm"],
+  "scripts": {
+    "build:wasm": "bash ../../scripts/build-wasm.sh",
+    "build": "bun run build:wasm && tsc -p tsconfig.json && cp -r wasm dist/",
+    "test": "bun test",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "@types/bun": "latest"
+  }
+}

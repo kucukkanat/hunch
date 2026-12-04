@@ -1,0 +1,640 @@
+{"state":"computer, turn on the fan tonight","answers":{"intent":"turn_on","slots":[{"label":"device","start":22,"end":25},{"label":"time","start":26,"end":33}],"needs_confirmation":false}}
+{"state":"Put the lamp in the bedroom at half","answers":{"intent":"set_brightness","slots":[{"label":"device","start":8,"end":12},{"label":"room","start":20,"end":27},{"label":"value","start":31,"end":35}],"needs_confirmation":false}}
+{"state":"set the bedroom to 21 degrees","answers":{"intent":"set_temperature","slots":[{"label":"room","start":8,"end":15},{"label":"value","start":19,"end":29}],"needs_confirmation":false}}
+{"state":"Put the lamp in the hallway at maximum","answers":{"intent":"set_brightness","slots":[{"label":"device","start":8,"end":12},{"label":"room","start":20,"end":27},{"label":"value","start":31,"end":38}],"needs_confirmation":false}}
+{"state":"play my workout mix in the kitchen","answers":{"intent":"play_music","slots":[{"label":"value","start":5,"end":19},{"label":"room","start":27,"end":34}],"needs_confirmation":false}}
+{"state":"please dim the office lights to half","answers":{"intent":"set_brightness","slots":[{"label":"room","start":15,"end":21},{"label":"device","start":22,"end":28},{"label":"value","start":32,"end":36}],"needs_confirmation":false}}
+{"state":"lock the garage door","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":20}],"needs_confirmation":false}}
+{"state":"Please close and lock the back door tomorrow morning","answers":{"intent":"lock_control","slots":[{"label":"device","start":26,"end":35},{"label":"time","start":36,"end":52}],"needs_confirmation":false}}
+{"state":"lock the garage door","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":20}],"needs_confirmation":false}}
+{"state":"set lamp brightness to 40 percent","answers":{"intent":"set_brightness","slots":[{"label":"device","start":4,"end":8},{"label":"value","start":23,"end":33}],"needs_confirmation":false}}
+{"state":"turn on the coffee machine in the living room","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":26},{"label":"room","start":34,"end":45}],"needs_confirmation":false}}
+{"state":"Make it 18°C in the hallway","answers":{"intent":"set_temperature","slots":[{"label":"value","start":8,"end":12},{"label":"room","start":20,"end":27}],"needs_confirmation":false}}
+{"state":"switch off the led strip at sunset","answers":{"intent":"turn_off","slots":[{"label":"device","start":15,"end":24},{"label":"time","start":25,"end":34}],"needs_confirmation":false}}
+{"state":"is the garage door still on?","answers":{"intent":"query_status","slots":[{"label":"device","start":7,"end":18}],"needs_confirmation":false}}
+{"state":"what's the temperature in the garage?","answers":{"intent":"query_status","slots":[{"label":"room","start":30,"end":36}],"needs_confirmation":false}}
+{"state":"Ok so what's the temperature in the kids room?","answers":{"intent":"query_status","slots":[{"label":"room","start":36,"end":45}],"needs_confirmation":false}}
+{"state":"Can you play lo-fi beats at sunset","answers":{"intent":"play_music","slots":[{"label":"value","start":13,"end":24},{"label":"time","start":25,"end":34}],"needs_confirmation":false}}
+{"state":"ok so close and lock the garage door at 22:30","answers":{"intent":"lock_control","slots":[{"label":"device","start":25,"end":36},{"label":"time","start":37,"end":45}],"needs_confirmation":false}}
+{"state":"hey home, kill the bedroom robot vacuum","answers":{"intent":"turn_off","slots":[{"label":"room","start":19,"end":26},{"label":"device","start":27,"end":39}],"needs_confirmation":false}}
+{"state":"What's the temperature in the living room?","answers":{"intent":"query_status","slots":[{"label":"room","start":30,"end":41}],"needs_confirmation":false}}
+{"state":"switch off the lamp at 7am","answers":{"intent":"turn_off","slots":[{"label":"device","start":15,"end":19},{"label":"time","start":20,"end":26}],"needs_confirmation":false}}
+{"state":"did I leave the garage door open?","answers":{"intent":"query_status","slots":[{"label":"device","start":16,"end":27}],"needs_confirmation":false}}
+{"state":"lock the back door","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":18}],"needs_confirmation":false}}
+{"state":"ok so did I leave the fan open?","answers":{"intent":"query_status","slots":[{"label":"device","start":22,"end":25}],"needs_confirmation":false}}
+{"state":"Computer, turn on the lamp in the living room","answers":{"intent":"turn_on","slots":[{"label":"device","start":22,"end":26},{"label":"room","start":34,"end":45}],"needs_confirmation":false}}
+{"state":"lock the garage door","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":20}],"needs_confirmation":false}}
+{"state":"turn on the ceiling light tomorrow morning","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":25},{"label":"time","start":26,"end":42}],"needs_confirmation":false}}
+{"state":"dim the bathroom led strip to 20 percent","answers":{"intent":"set_brightness","slots":[{"label":"room","start":8,"end":16},{"label":"device","start":17,"end":26},{"label":"value","start":30,"end":40}],"needs_confirmation":false}}
+{"state":"turn off the heater in the kitchen","answers":{"intent":"turn_off","slots":[{"label":"device","start":13,"end":19},{"label":"room","start":27,"end":34}],"needs_confirmation":false}}
+{"state":"is the air purifier still on?","answers":{"intent":"query_status","slots":[{"label":"device","start":7,"end":19}],"needs_confirmation":false}}
+{"state":"ok so turn on the air purifier in the garden","answers":{"intent":"turn_on","slots":[{"label":"device","start":18,"end":30},{"label":"room","start":38,"end":44}],"needs_confirmation":false}}
+{"state":"what's the temperature in the bathroom?","answers":{"intent":"query_status","slots":[{"label":"room","start":30,"end":38}],"needs_confirmation":false}}
+{"state":"please dim the office ceiling light to 40%","answers":{"intent":"set_brightness","slots":[{"label":"room","start":15,"end":21},{"label":"device","start":22,"end":35},{"label":"value","start":39,"end":42}],"needs_confirmation":false}}
+{"state":"Open the front door at 22:30","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":19},{"label":"time","start":20,"end":28}],"needs_confirmation":true}}
+{"state":"put the reading lamp in the kitchen at 60%","answers":{"intent":"set_brightness","slots":[{"label":"device","start":8,"end":20},{"label":"room","start":28,"end":35},{"label":"value","start":39,"end":42}],"needs_confirmation":false}}
+{"state":"did I leave the dishwasher open?","answers":{"intent":"query_status","slots":[{"label":"device","start":16,"end":26}],"needs_confirmation":false}}
+{"state":"set led strip brightness to 50 percent","answers":{"intent":"set_brightness","slots":[{"label":"device","start":4,"end":13},{"label":"value","start":28,"end":38}],"needs_confirmation":false}}
+{"state":"switch the bathroom dishwasher on","answers":{"intent":"turn_on","slots":[{"label":"room","start":11,"end":19},{"label":"device","start":20,"end":30}],"needs_confirmation":false}}
+{"state":"Hey home, kill the garage air purifier","answers":{"intent":"turn_off","slots":[{"label":"room","start":19,"end":25},{"label":"device","start":26,"end":38}],"needs_confirmation":false}}
+{"state":"heat the bedroom to 19°C tomorrow morning","answers":{"intent":"set_temperature","slots":[{"label":"room","start":9,"end":16},{"label":"value","start":20,"end":24},{"label":"time","start":25,"end":41}],"needs_confirmation":false}}
+{"state":"kill the bedroom robot vacuum","answers":{"intent":"turn_off","slots":[{"label":"room","start":9,"end":16},{"label":"device","start":17,"end":29}],"needs_confirmation":false}}
+{"state":"turn on the fan tomorrow morning","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":15},{"label":"time","start":16,"end":32}],"needs_confirmation":false}}
+{"state":"heat the hallway to 22 degrees at 22:30","answers":{"intent":"set_temperature","slots":[{"label":"room","start":9,"end":16},{"label":"value","start":20,"end":30},{"label":"time","start":31,"end":39}],"needs_confirmation":false}}
+{"state":"put the lights in the garden at 60 percent","answers":{"intent":"set_brightness","slots":[{"label":"device","start":8,"end":14},{"label":"room","start":22,"end":28},{"label":"value","start":32,"end":42}],"needs_confirmation":false}}
+{"state":"ok so turn off the fan in the garage","answers":{"intent":"turn_off","slots":[{"label":"device","start":19,"end":22},{"label":"room","start":30,"end":36}],"needs_confirmation":false}}
+{"state":"dim the bedroom led strip to 80%","answers":{"intent":"set_brightness","slots":[{"label":"room","start":8,"end":15},{"label":"device","start":16,"end":25},{"label":"value","start":29,"end":32}],"needs_confirmation":false}}
+{"state":"please can you play the morning playlist at sunset","answers":{"intent":"play_music","slots":[{"label":"value","start":20,"end":40},{"label":"time","start":41,"end":50}],"needs_confirmation":false}}
+{"state":"hey home, put on some jazz","answers":{"intent":"play_music","slots":[{"label":"value","start":17,"end":26}],"needs_confirmation":false}}
+{"state":"Put on the morning playlist","answers":{"intent":"play_music","slots":[{"label":"value","start":7,"end":27}],"needs_confirmation":false}}
+{"state":"switch the kitchen ceiling light on","answers":{"intent":"turn_on","slots":[{"label":"room","start":11,"end":18},{"label":"device","start":19,"end":32}],"needs_confirmation":false}}
+{"state":"please set led strip brightness to half","answers":{"intent":"set_brightness","slots":[{"label":"device","start":11,"end":20},{"label":"value","start":35,"end":39}],"needs_confirmation":false}}
+{"state":"set lamp brightness to maximum","answers":{"intent":"set_brightness","slots":[{"label":"device","start":4,"end":8},{"label":"value","start":23,"end":30}],"needs_confirmation":false}}
+{"state":"turn on the heater at 22:30","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":18},{"label":"time","start":19,"end":27}],"needs_confirmation":true}}
+{"state":"computer, turn on the dishwasher at 22:30","answers":{"intent":"turn_on","slots":[{"label":"device","start":22,"end":32},{"label":"time","start":33,"end":41}],"needs_confirmation":false}}
+{"state":"put on my workout mix","answers":{"intent":"play_music","slots":[{"label":"value","start":7,"end":21}],"needs_confirmation":false}}
+{"state":"open the front door tomorrow morning","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":19},{"label":"time","start":20,"end":36}],"needs_confirmation":true}}
+{"state":"turn on the lamp in the bedroom","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":16},{"label":"room","start":24,"end":31}],"needs_confirmation":false}}
+{"state":"switch off the air purifier tomorrow morning","answers":{"intent":"turn_off","slots":[{"label":"device","start":15,"end":27},{"label":"time","start":28,"end":44}],"needs_confirmation":false}}
+{"state":"open the garage door at sunset","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":20},{"label":"time","start":21,"end":30}],"needs_confirmation":true}}
+{"state":"open the garage door at sunset","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":20},{"label":"time","start":21,"end":30}],"needs_confirmation":true}}
+{"state":"Make it 75 fahrenheit in the living room","answers":{"intent":"set_temperature","slots":[{"label":"value","start":8,"end":21},{"label":"room","start":29,"end":40}],"needs_confirmation":false}}
+{"state":"put the led strip in the kitchen at maximum","answers":{"intent":"set_brightness","slots":[{"label":"device","start":8,"end":17},{"label":"room","start":25,"end":32},{"label":"value","start":36,"end":43}],"needs_confirmation":false}}
+{"state":"computer, play my workout mix in the kids room","answers":{"intent":"play_music","slots":[{"label":"value","start":15,"end":29},{"label":"room","start":37,"end":46}],"needs_confirmation":false}}
+{"state":"can you play some jazz at 22:30","answers":{"intent":"play_music","slots":[{"label":"value","start":13,"end":22},{"label":"time","start":23,"end":31}],"needs_confirmation":false}}
+{"state":"set ceiling light brightness to maximum","answers":{"intent":"set_brightness","slots":[{"label":"device","start":4,"end":17},{"label":"value","start":32,"end":39}],"needs_confirmation":false}}
+{"state":"open the garage door at 22:30","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":20},{"label":"time","start":21,"end":29}],"needs_confirmation":true}}
+{"state":"did I leave the heater open?","answers":{"intent":"query_status","slots":[{"label":"device","start":16,"end":22}],"needs_confirmation":false}}
+{"state":"Open the garage door in 10 minutes","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":20},{"label":"time","start":21,"end":34}],"needs_confirmation":true}}
+{"state":"Please set ceiling light brightness to maximum","answers":{"intent":"set_brightness","slots":[{"label":"device","start":11,"end":24},{"label":"value","start":39,"end":46}],"needs_confirmation":false}}
+{"state":"computer, did I leave the coffee machine open?","answers":{"intent":"query_status","slots":[{"label":"device","start":26,"end":40}],"needs_confirmation":false}}
+{"state":"Close and lock the back door at sunset","answers":{"intent":"lock_control","slots":[{"label":"device","start":19,"end":28},{"label":"time","start":29,"end":38}],"needs_confirmation":false}}
+{"state":"hey home, switch off the lamp at 22:30","answers":{"intent":"turn_off","slots":[{"label":"device","start":25,"end":29},{"label":"time","start":30,"end":38}],"needs_confirmation":false}}
+{"state":"heat the kids room to 22 degrees in 10 minutes","answers":{"intent":"set_temperature","slots":[{"label":"room","start":9,"end":18},{"label":"value","start":22,"end":32},{"label":"time","start":33,"end":46}],"needs_confirmation":false}}
+{"state":"hey home, dim the kitchen lamp to half","answers":{"intent":"set_brightness","slots":[{"label":"room","start":18,"end":25},{"label":"device","start":26,"end":30},{"label":"value","start":34,"end":38}],"needs_confirmation":false}}
+{"state":"Put the led strip in the garden at half","answers":{"intent":"set_brightness","slots":[{"label":"device","start":8,"end":17},{"label":"room","start":25,"end":31},{"label":"value","start":35,"end":39}],"needs_confirmation":false}}
+{"state":"play the morning playlist in the garden","answers":{"intent":"play_music","slots":[{"label":"value","start":5,"end":25},{"label":"room","start":33,"end":39}],"needs_confirmation":false}}
+{"state":"switch the kitchen dishwasher on","answers":{"intent":"turn_on","slots":[{"label":"room","start":11,"end":18},{"label":"device","start":19,"end":29}],"needs_confirmation":false}}
+{"state":"lock the back door","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":18}],"needs_confirmation":false}}
+{"state":"Close and lock the back door tomorrow morning","answers":{"intent":"lock_control","slots":[{"label":"device","start":19,"end":28},{"label":"time","start":29,"end":45}],"needs_confirmation":false}}
+{"state":"computer, put the reading lamp in the garden at 60 percent","answers":{"intent":"set_brightness","slots":[{"label":"device","start":18,"end":30},{"label":"room","start":38,"end":44},{"label":"value","start":48,"end":58}],"needs_confirmation":false}}
+{"state":"hey home, close and lock the garage door at 22:30","answers":{"intent":"lock_control","slots":[{"label":"device","start":29,"end":40},{"label":"time","start":41,"end":49}],"needs_confirmation":false}}
+{"state":"switch off the air purifier in 10 minutes","answers":{"intent":"turn_off","slots":[{"label":"device","start":15,"end":27},{"label":"time","start":28,"end":41}],"needs_confirmation":false}}
+{"state":"Hey home, is the robot vacuum still on?","answers":{"intent":"query_status","slots":[{"label":"device","start":17,"end":29}],"needs_confirmation":false}}
+{"state":"heat the bathroom to 22°C at 7am","answers":{"intent":"set_temperature","slots":[{"label":"room","start":9,"end":17},{"label":"value","start":21,"end":25},{"label":"time","start":26,"end":32}],"needs_confirmation":false}}
+{"state":"heat the living room to 19 degrees tonight","answers":{"intent":"set_temperature","slots":[{"label":"room","start":9,"end":20},{"label":"value","start":24,"end":34},{"label":"time","start":35,"end":42}],"needs_confirmation":false}}
+{"state":"please set the garden to 20 degrees","answers":{"intent":"set_temperature","slots":[{"label":"room","start":15,"end":21},{"label":"value","start":25,"end":35}],"needs_confirmation":false}}
+{"state":"heat the office to 19°C at 22:30","answers":{"intent":"set_temperature","slots":[{"label":"room","start":9,"end":15},{"label":"value","start":19,"end":23},{"label":"time","start":24,"end":32}],"needs_confirmation":false}}
+{"state":"Unlock the front door","answers":{"intent":"lock_control","slots":[{"label":"device","start":11,"end":21}],"needs_confirmation":true}}
+{"state":"switch the office dishwasher on","answers":{"intent":"turn_on","slots":[{"label":"room","start":11,"end":17},{"label":"device","start":18,"end":28}],"needs_confirmation":false}}
+{"state":"turn off the heater in the kids room","answers":{"intent":"turn_off","slots":[{"label":"device","start":13,"end":19},{"label":"room","start":27,"end":36}],"needs_confirmation":false}}
+{"state":"is the robot vacuum still on?","answers":{"intent":"query_status","slots":[{"label":"device","start":7,"end":19}],"needs_confirmation":false}}
+{"state":"ok so close and lock the garage door tonight","answers":{"intent":"lock_control","slots":[{"label":"device","start":25,"end":36},{"label":"time","start":37,"end":44}],"needs_confirmation":false}}
+{"state":"what's the temperature in the bathroom?","answers":{"intent":"query_status","slots":[{"label":"room","start":30,"end":38}],"needs_confirmation":false}}
+{"state":"lock the front door","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":19}],"needs_confirmation":false}}
+{"state":"open the back door in 10 minutes","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":18},{"label":"time","start":19,"end":32}],"needs_confirmation":true}}
+{"state":"switch the kitchen dishwasher on","answers":{"intent":"turn_on","slots":[{"label":"room","start":11,"end":18},{"label":"device","start":19,"end":29}],"needs_confirmation":false}}
+{"state":"switch off the air purifier tomorrow morning","answers":{"intent":"turn_off","slots":[{"label":"device","start":15,"end":27},{"label":"time","start":28,"end":44}],"needs_confirmation":false}}
+{"state":"set ceiling light brightness to 90%","answers":{"intent":"set_brightness","slots":[{"label":"device","start":4,"end":17},{"label":"value","start":32,"end":35}],"needs_confirmation":false}}
+{"state":"Play some jazz in the kids room","answers":{"intent":"play_music","slots":[{"label":"value","start":5,"end":14},{"label":"room","start":22,"end":31}],"needs_confirmation":false}}
+{"state":"Switch the garden heater on","answers":{"intent":"turn_on","slots":[{"label":"room","start":11,"end":17},{"label":"device","start":18,"end":24}],"needs_confirmation":false}}
+{"state":"please set lights brightness to 50%","answers":{"intent":"set_brightness","slots":[{"label":"device","start":11,"end":17},{"label":"value","start":32,"end":35}],"needs_confirmation":false}}
+{"state":"Make it 20 degrees in the bedroom","answers":{"intent":"set_temperature","slots":[{"label":"value","start":8,"end":18},{"label":"room","start":26,"end":33}],"needs_confirmation":false}}
+{"state":"can you play Bach tonight","answers":{"intent":"play_music","slots":[{"label":"value","start":13,"end":17},{"label":"time","start":18,"end":25}],"needs_confirmation":false}}
+{"state":"Turn on the dishwasher tomorrow morning","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":22},{"label":"time","start":23,"end":39}],"needs_confirmation":false}}
+{"state":"lock the back door","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":18}],"needs_confirmation":false}}
+{"state":"hey home, can you play Daft Punk in 10 minutes","answers":{"intent":"play_music","slots":[{"label":"value","start":23,"end":32},{"label":"time","start":33,"end":46}],"needs_confirmation":false}}
+{"state":"please set the office to 20°C","answers":{"intent":"set_temperature","slots":[{"label":"room","start":15,"end":21},{"label":"value","start":25,"end":29}],"needs_confirmation":false}}
+{"state":"close and lock the garage door at sunset","answers":{"intent":"lock_control","slots":[{"label":"device","start":19,"end":30},{"label":"time","start":31,"end":40}],"needs_confirmation":false}}
+{"state":"dim the kids room led strip to maximum","answers":{"intent":"set_brightness","slots":[{"label":"room","start":8,"end":17},{"label":"device","start":18,"end":27},{"label":"value","start":31,"end":38}],"needs_confirmation":false}}
+{"state":"switch off the heater in 10 minutes","answers":{"intent":"turn_off","slots":[{"label":"device","start":15,"end":21},{"label":"time","start":22,"end":35}],"needs_confirmation":false}}
+{"state":"did I leave the air purifier open?","answers":{"intent":"query_status","slots":[{"label":"device","start":16,"end":28}],"needs_confirmation":false}}
+{"state":"computer, is the robot vacuum still on?","answers":{"intent":"query_status","slots":[{"label":"device","start":17,"end":29}],"needs_confirmation":false}}
+{"state":"hey home, make it 63 fahrenheit in the kitchen","answers":{"intent":"set_temperature","slots":[{"label":"value","start":18,"end":31},{"label":"room","start":39,"end":46}],"needs_confirmation":false}}
+{"state":"turn on the led strip in the garage","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":21},{"label":"room","start":29,"end":35}],"needs_confirmation":false}}
+{"state":"Heat the bathroom to 21 degrees at 7am","answers":{"intent":"set_temperature","slots":[{"label":"room","start":9,"end":17},{"label":"value","start":21,"end":31},{"label":"time","start":32,"end":38}],"needs_confirmation":false}}
+{"state":"can you play the morning playlist in 10 minutes","answers":{"intent":"play_music","slots":[{"label":"value","start":13,"end":33},{"label":"time","start":34,"end":47}],"needs_confirmation":false}}
+{"state":"hey home, turn off the coffee machine in the living room","answers":{"intent":"turn_off","slots":[{"label":"device","start":23,"end":37},{"label":"room","start":45,"end":56}],"needs_confirmation":false}}
+{"state":"make it 23°C in the living room","answers":{"intent":"set_temperature","slots":[{"label":"value","start":8,"end":12},{"label":"room","start":20,"end":31}],"needs_confirmation":false}}
+{"state":"open the back door at 7am","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":18},{"label":"time","start":19,"end":25}],"needs_confirmation":true}}
+{"state":"put on lo-fi beats","answers":{"intent":"play_music","slots":[{"label":"value","start":7,"end":18}],"needs_confirmation":false}}
+{"state":"Close and lock the garage door tonight","answers":{"intent":"lock_control","slots":[{"label":"device","start":19,"end":30},{"label":"time","start":31,"end":38}],"needs_confirmation":false}}
+{"state":"close and lock the garage door at 7am","answers":{"intent":"lock_control","slots":[{"label":"device","start":19,"end":30},{"label":"time","start":31,"end":37}],"needs_confirmation":false}}
+{"state":"hey home, unlock the back door","answers":{"intent":"lock_control","slots":[{"label":"device","start":21,"end":30}],"needs_confirmation":true}}
+{"state":"lock the front door","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":19}],"needs_confirmation":false}}
+{"state":"can you start the fan please","answers":{"intent":"turn_on","slots":[{"label":"device","start":18,"end":21}],"needs_confirmation":false}}
+{"state":"play the morning playlist in the garden","answers":{"intent":"play_music","slots":[{"label":"value","start":5,"end":25},{"label":"room","start":33,"end":39}],"needs_confirmation":false}}
+{"state":"put the lamp in the kids room at maximum","answers":{"intent":"set_brightness","slots":[{"label":"device","start":8,"end":12},{"label":"room","start":20,"end":29},{"label":"value","start":33,"end":40}],"needs_confirmation":false}}
+{"state":"Set ceiling light brightness to maximum","answers":{"intent":"set_brightness","slots":[{"label":"device","start":4,"end":17},{"label":"value","start":32,"end":39}],"needs_confirmation":false}}
+{"state":"heat the hallway to 18 degrees in 10 minutes","answers":{"intent":"set_temperature","slots":[{"label":"room","start":9,"end":16},{"label":"value","start":20,"end":30},{"label":"time","start":31,"end":44}],"needs_confirmation":false}}
+{"state":"lock the front door","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":19}],"needs_confirmation":false}}
+{"state":"can you play Bach at sunset","answers":{"intent":"play_music","slots":[{"label":"value","start":13,"end":17},{"label":"time","start":18,"end":27}],"needs_confirmation":false}}
+{"state":"set the kids room to 23 degrees","answers":{"intent":"set_temperature","slots":[{"label":"room","start":8,"end":17},{"label":"value","start":21,"end":31}],"needs_confirmation":false}}
+{"state":"Kill the kids room lights","answers":{"intent":"turn_off","slots":[{"label":"room","start":9,"end":18},{"label":"device","start":19,"end":25}],"needs_confirmation":false}}
+{"state":"did I leave the fan open?","answers":{"intent":"query_status","slots":[{"label":"device","start":16,"end":19}],"needs_confirmation":false}}
+{"state":"switch the kitchen coffee machine on","answers":{"intent":"turn_on","slots":[{"label":"room","start":11,"end":18},{"label":"device","start":19,"end":33}],"needs_confirmation":false}}
+{"state":"play Bach in the garden","answers":{"intent":"play_music","slots":[{"label":"value","start":5,"end":9},{"label":"room","start":17,"end":23}],"needs_confirmation":false}}
+{"state":"ok so put on Daft Punk","answers":{"intent":"play_music","slots":[{"label":"value","start":13,"end":22}],"needs_confirmation":false}}
+{"state":"hey home, what's the temperature in the kids room?","answers":{"intent":"query_status","slots":[{"label":"room","start":40,"end":49}],"needs_confirmation":false}}
+{"state":"can you play some jazz at 22:30","answers":{"intent":"play_music","slots":[{"label":"value","start":13,"end":22},{"label":"time","start":23,"end":31}],"needs_confirmation":false}}
+{"state":"hey home, turn on the air purifier tonight","answers":{"intent":"turn_on","slots":[{"label":"device","start":22,"end":34},{"label":"time","start":35,"end":42}],"needs_confirmation":false}}
+{"state":"Computer, play lo-fi beats in the bathroom","answers":{"intent":"play_music","slots":[{"label":"value","start":15,"end":26},{"label":"room","start":34,"end":42}],"needs_confirmation":false}}
+{"state":"put the lights in the living room at half","answers":{"intent":"set_brightness","slots":[{"label":"device","start":8,"end":14},{"label":"room","start":22,"end":33},{"label":"value","start":37,"end":41}],"needs_confirmation":false}}
+{"state":"Turn off the heater in the living room","answers":{"intent":"turn_off","slots":[{"label":"device","start":13,"end":19},{"label":"room","start":27,"end":38}],"needs_confirmation":false}}
+{"state":"Kill the bedroom dishwasher","answers":{"intent":"turn_off","slots":[{"label":"room","start":9,"end":16},{"label":"device","start":17,"end":27}],"needs_confirmation":false}}
+{"state":"Computer, set led strip brightness to maximum","answers":{"intent":"set_brightness","slots":[{"label":"device","start":14,"end":23},{"label":"value","start":38,"end":45}],"needs_confirmation":false}}
+{"state":"ok so switch off the robot vacuum tomorrow morning","answers":{"intent":"turn_off","slots":[{"label":"device","start":21,"end":33},{"label":"time","start":34,"end":50}],"needs_confirmation":false}}
+{"state":"please play my workout mix in the garage","answers":{"intent":"play_music","slots":[{"label":"value","start":12,"end":26},{"label":"room","start":34,"end":40}],"needs_confirmation":false}}
+{"state":"Make it 22°C in the bedroom","answers":{"intent":"set_temperature","slots":[{"label":"value","start":8,"end":12},{"label":"room","start":20,"end":27}],"needs_confirmation":false}}
+{"state":"turn on the reading lamp tonight","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":24},{"label":"time","start":25,"end":32}],"needs_confirmation":false}}
+{"state":"Is the fan still on?","answers":{"intent":"query_status","slots":[{"label":"device","start":7,"end":10}],"needs_confirmation":false}}
+{"state":"make it 18°C in the hallway","answers":{"intent":"set_temperature","slots":[{"label":"value","start":8,"end":12},{"label":"room","start":20,"end":27}],"needs_confirmation":false}}
+{"state":"Switch off the fan tomorrow morning","answers":{"intent":"turn_off","slots":[{"label":"device","start":15,"end":18},{"label":"time","start":19,"end":35}],"needs_confirmation":false}}
+{"state":"Unlock the back door","answers":{"intent":"lock_control","slots":[{"label":"device","start":11,"end":20}],"needs_confirmation":true}}
+{"state":"switch off the dishwasher at 7am","answers":{"intent":"turn_off","slots":[{"label":"device","start":15,"end":25},{"label":"time","start":26,"end":32}],"needs_confirmation":false}}
+{"state":"Open the garage door at sunset","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":20},{"label":"time","start":21,"end":30}],"needs_confirmation":true}}
+{"state":"dim the garage reading lamp to maximum","answers":{"intent":"set_brightness","slots":[{"label":"room","start":8,"end":14},{"label":"device","start":15,"end":27},{"label":"value","start":31,"end":38}],"needs_confirmation":false}}
+{"state":"Is the coffee machine still on?","answers":{"intent":"query_status","slots":[{"label":"device","start":7,"end":21}],"needs_confirmation":false}}
+{"state":"open the garage door at 22:30","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":20},{"label":"time","start":21,"end":29}],"needs_confirmation":true}}
+{"state":"put the ceiling light in the hallway at maximum","answers":{"intent":"set_brightness","slots":[{"label":"device","start":8,"end":21},{"label":"room","start":29,"end":36},{"label":"value","start":40,"end":47}],"needs_confirmation":false}}
+{"state":"ok so turn off the robot vacuum in the bathroom","answers":{"intent":"turn_off","slots":[{"label":"device","start":19,"end":31},{"label":"room","start":39,"end":47}],"needs_confirmation":false}}
+{"state":"Heat the hallway to 20°C at 7am","answers":{"intent":"set_temperature","slots":[{"label":"room","start":9,"end":16},{"label":"value","start":20,"end":24},{"label":"time","start":25,"end":31}],"needs_confirmation":false}}
+{"state":"turn on the fan at 22:30","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":15},{"label":"time","start":16,"end":24}],"needs_confirmation":false}}
+{"state":"play lo-fi beats in the bathroom","answers":{"intent":"play_music","slots":[{"label":"value","start":5,"end":16},{"label":"room","start":24,"end":32}],"needs_confirmation":false}}
+{"state":"hey home, set lights brightness to 80%","answers":{"intent":"set_brightness","slots":[{"label":"device","start":14,"end":20},{"label":"value","start":35,"end":38}],"needs_confirmation":false}}
+{"state":"can you start the reading lamp please","answers":{"intent":"turn_on","slots":[{"label":"device","start":18,"end":30}],"needs_confirmation":false}}
+{"state":"lock the garage door","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":20}],"needs_confirmation":false}}
+{"state":"Did I leave the tv open?","answers":{"intent":"query_status","slots":[{"label":"device","start":16,"end":18}],"needs_confirmation":false}}
+{"state":"did I leave the air purifier open?","answers":{"intent":"query_status","slots":[{"label":"device","start":16,"end":28}],"needs_confirmation":false}}
+{"state":"can you play Bach at 7am","answers":{"intent":"play_music","slots":[{"label":"value","start":13,"end":17},{"label":"time","start":18,"end":24}],"needs_confirmation":false}}
+{"state":"Kill the kitchen fan","answers":{"intent":"turn_off","slots":[{"label":"room","start":9,"end":16},{"label":"device","start":17,"end":20}],"needs_confirmation":false}}
+{"state":"Put the lamp in the hallway at 80%","answers":{"intent":"set_brightness","slots":[{"label":"device","start":8,"end":12},{"label":"room","start":20,"end":27},{"label":"value","start":31,"end":34}],"needs_confirmation":false}}
+{"state":"turn off the led strip in the garden","answers":{"intent":"turn_off","slots":[{"label":"device","start":13,"end":22},{"label":"room","start":30,"end":36}],"needs_confirmation":false}}
+{"state":"can you play Bach tonight","answers":{"intent":"play_music","slots":[{"label":"value","start":13,"end":17},{"label":"time","start":18,"end":25}],"needs_confirmation":false}}
+{"state":"put the lamp in the office at 60%","answers":{"intent":"set_brightness","slots":[{"label":"device","start":8,"end":12},{"label":"room","start":20,"end":26},{"label":"value","start":30,"end":33}],"needs_confirmation":false}}
+{"state":"set the kitchen to 20 degrees","answers":{"intent":"set_temperature","slots":[{"label":"room","start":8,"end":15},{"label":"value","start":19,"end":29}],"needs_confirmation":false}}
+{"state":"lock the back door","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":18}],"needs_confirmation":false}}
+{"state":"play Bach in the garden","answers":{"intent":"play_music","slots":[{"label":"value","start":5,"end":9},{"label":"room","start":17,"end":23}],"needs_confirmation":false}}
+{"state":"can you start the ceiling light please","answers":{"intent":"turn_on","slots":[{"label":"device","start":18,"end":31}],"needs_confirmation":false}}
+{"state":"Lock the garage door","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":20}],"needs_confirmation":false}}
+{"state":"Did I leave the tv open?","answers":{"intent":"query_status","slots":[{"label":"device","start":16,"end":18}],"needs_confirmation":false}}
+{"state":"play Bach in the kitchen","answers":{"intent":"play_music","slots":[{"label":"value","start":5,"end":9},{"label":"room","start":17,"end":24}],"needs_confirmation":false}}
+{"state":"Lock the back door","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":18}],"needs_confirmation":false}}
+{"state":"ok so open the back door at 7am","answers":{"intent":"lock_control","slots":[{"label":"device","start":15,"end":24},{"label":"time","start":25,"end":31}],"needs_confirmation":true}}
+{"state":"Set ceiling light brightness to maximum","answers":{"intent":"set_brightness","slots":[{"label":"device","start":4,"end":17},{"label":"value","start":32,"end":39}],"needs_confirmation":false}}
+{"state":"open the back door at sunset","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":18},{"label":"time","start":19,"end":28}],"needs_confirmation":true}}
+{"state":"Please set the hallway to 23°C","answers":{"intent":"set_temperature","slots":[{"label":"room","start":15,"end":22},{"label":"value","start":26,"end":30}],"needs_confirmation":false}}
+{"state":"set the living room to 16 degrees","answers":{"intent":"set_temperature","slots":[{"label":"room","start":8,"end":19},{"label":"value","start":23,"end":33}],"needs_confirmation":false}}
+{"state":"computer, can you play Daft Punk at 22:30","answers":{"intent":"play_music","slots":[{"label":"value","start":23,"end":32},{"label":"time","start":33,"end":41}],"needs_confirmation":false}}
+{"state":"please close and lock the front door at 22:30","answers":{"intent":"lock_control","slots":[{"label":"device","start":26,"end":36},{"label":"time","start":37,"end":45}],"needs_confirmation":false}}
+{"state":"kill the office robot vacuum","answers":{"intent":"turn_off","slots":[{"label":"room","start":9,"end":15},{"label":"device","start":16,"end":28}],"needs_confirmation":false}}
+{"state":"Ok so unlock the front door","answers":{"intent":"lock_control","slots":[{"label":"device","start":17,"end":27}],"needs_confirmation":true}}
+{"state":"can you play some jazz tonight","answers":{"intent":"play_music","slots":[{"label":"value","start":13,"end":22},{"label":"time","start":23,"end":30}],"needs_confirmation":false}}
+{"state":"can you start the ceiling light please","answers":{"intent":"turn_on","slots":[{"label":"device","start":18,"end":31}],"needs_confirmation":false}}
+{"state":"Unlock the garage door","answers":{"intent":"lock_control","slots":[{"label":"device","start":11,"end":22}],"needs_confirmation":true}}
+{"state":"switch the kitchen coffee machine on","answers":{"intent":"turn_on","slots":[{"label":"room","start":11,"end":18},{"label":"device","start":19,"end":33}],"needs_confirmation":false}}
+{"state":"ok so heat the kitchen to 23 degrees at 7am","answers":{"intent":"set_temperature","slots":[{"label":"room","start":15,"end":22},{"label":"value","start":26,"end":36},{"label":"time","start":37,"end":43}],"needs_confirmation":false}}
+{"state":"play the morning playlist in the kids room","answers":{"intent":"play_music","slots":[{"label":"value","start":5,"end":25},{"label":"room","start":33,"end":42}],"needs_confirmation":false}}
+{"state":"is the garage door still on?","answers":{"intent":"query_status","slots":[{"label":"device","start":7,"end":18}],"needs_confirmation":false}}
+{"state":"Close and lock the front door at 7am","answers":{"intent":"lock_control","slots":[{"label":"device","start":19,"end":29},{"label":"time","start":30,"end":36}],"needs_confirmation":false}}
+{"state":"heat the office to 16°C tomorrow morning","answers":{"intent":"set_temperature","slots":[{"label":"room","start":9,"end":15},{"label":"value","start":19,"end":23},{"label":"time","start":24,"end":40}],"needs_confirmation":false}}
+{"state":"did I leave the dishwasher open?","answers":{"intent":"query_status","slots":[{"label":"device","start":16,"end":26}],"needs_confirmation":false}}
+{"state":"turn on the lamp at 7am","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":16},{"label":"time","start":17,"end":23}],"needs_confirmation":false}}
+{"state":"put the reading lamp in the office at half","answers":{"intent":"set_brightness","slots":[{"label":"device","start":8,"end":20},{"label":"room","start":28,"end":34},{"label":"value","start":38,"end":42}],"needs_confirmation":false}}
+{"state":"Put the led strip in the office at 60 percent","answers":{"intent":"set_brightness","slots":[{"label":"device","start":8,"end":17},{"label":"room","start":25,"end":31},{"label":"value","start":35,"end":45}],"needs_confirmation":false}}
+{"state":"Set the bathroom to 24°C","answers":{"intent":"set_temperature","slots":[{"label":"room","start":8,"end":16},{"label":"value","start":20,"end":24}],"needs_confirmation":false}}
+{"state":"can you play Daft Punk at 22:30","answers":{"intent":"play_music","slots":[{"label":"value","start":13,"end":22},{"label":"time","start":23,"end":31}],"needs_confirmation":false}}
+{"state":"lock the front door","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":19}],"needs_confirmation":false}}
+{"state":"put the reading lamp in the kids room at 50%","answers":{"intent":"set_brightness","slots":[{"label":"device","start":8,"end":20},{"label":"room","start":28,"end":37},{"label":"value","start":41,"end":44}],"needs_confirmation":false}}
+{"state":"Make it 21 degrees in the living room","answers":{"intent":"set_temperature","slots":[{"label":"value","start":8,"end":18},{"label":"room","start":26,"end":37}],"needs_confirmation":false}}
+{"state":"Is the front door still on?","answers":{"intent":"query_status","slots":[{"label":"device","start":7,"end":17}],"needs_confirmation":false}}
+{"state":"Open the garage door at sunset","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":20},{"label":"time","start":21,"end":30}],"needs_confirmation":true}}
+{"state":"close and lock the garage door at 22:30","answers":{"intent":"lock_control","slots":[{"label":"device","start":19,"end":30},{"label":"time","start":31,"end":39}],"needs_confirmation":false}}
+{"state":"hey home, set lamp brightness to 70 percent","answers":{"intent":"set_brightness","slots":[{"label":"device","start":14,"end":18},{"label":"value","start":33,"end":43}],"needs_confirmation":false}}
+{"state":"can you start the heater please","answers":{"intent":"turn_on","slots":[{"label":"device","start":18,"end":24}],"needs_confirmation":false}}
+{"state":"heat the bathroom to 19 degrees at 7am","answers":{"intent":"set_temperature","slots":[{"label":"room","start":9,"end":17},{"label":"value","start":21,"end":31},{"label":"time","start":32,"end":38}],"needs_confirmation":false}}
+{"state":"can you start the robot vacuum please","answers":{"intent":"turn_on","slots":[{"label":"device","start":18,"end":30}],"needs_confirmation":false}}
+{"state":"set lights brightness to maximum","answers":{"intent":"set_brightness","slots":[{"label":"device","start":4,"end":10},{"label":"value","start":25,"end":32}],"needs_confirmation":false}}
+{"state":"did I leave the heater open?","answers":{"intent":"query_status","slots":[{"label":"device","start":16,"end":22}],"needs_confirmation":false}}
+{"state":"ok so unlock the front door","answers":{"intent":"lock_control","slots":[{"label":"device","start":17,"end":27}],"needs_confirmation":true}}
+{"state":"dim the living room lamp to maximum","answers":{"intent":"set_brightness","slots":[{"label":"room","start":8,"end":19},{"label":"device","start":20,"end":24},{"label":"value","start":28,"end":35}],"needs_confirmation":false}}
+{"state":"did I leave the heater open?","answers":{"intent":"query_status","slots":[{"label":"device","start":16,"end":22}],"needs_confirmation":false}}
+{"state":"Computer, heat the garage to 23 degrees at 7am","answers":{"intent":"set_temperature","slots":[{"label":"room","start":19,"end":25},{"label":"value","start":29,"end":39},{"label":"time","start":40,"end":46}],"needs_confirmation":false}}
+{"state":"hey home, put the led strip in the garden at maximum","answers":{"intent":"set_brightness","slots":[{"label":"device","start":18,"end":27},{"label":"room","start":35,"end":41},{"label":"value","start":45,"end":52}],"needs_confirmation":false}}
+{"state":"ok so is the dishwasher still on?","answers":{"intent":"query_status","slots":[{"label":"device","start":13,"end":23}],"needs_confirmation":false}}
+{"state":"Put the reading lamp in the office at half","answers":{"intent":"set_brightness","slots":[{"label":"device","start":8,"end":20},{"label":"room","start":28,"end":34},{"label":"value","start":38,"end":42}],"needs_confirmation":false}}
+{"state":"can you play lo-fi beats tomorrow morning","answers":{"intent":"play_music","slots":[{"label":"value","start":13,"end":24},{"label":"time","start":25,"end":41}],"needs_confirmation":false}}
+{"state":"turn on the ceiling light in the kids room","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":25},{"label":"room","start":33,"end":42}],"needs_confirmation":false}}
+{"state":"Can you start the lamp please","answers":{"intent":"turn_on","slots":[{"label":"device","start":18,"end":22}],"needs_confirmation":false}}
+{"state":"what's the temperature in the garage?","answers":{"intent":"query_status","slots":[{"label":"room","start":30,"end":36}],"needs_confirmation":false}}
+{"state":"make it 76 fahrenheit in the bathroom","answers":{"intent":"set_temperature","slots":[{"label":"value","start":8,"end":21},{"label":"room","start":29,"end":37}],"needs_confirmation":false}}
+{"state":"did I leave the fan open?","answers":{"intent":"query_status","slots":[{"label":"device","start":16,"end":19}],"needs_confirmation":false}}
+{"state":"computer, switch off the led strip in 10 minutes","answers":{"intent":"turn_off","slots":[{"label":"device","start":25,"end":34},{"label":"time","start":35,"end":48}],"needs_confirmation":false}}
+{"state":"set ceiling light brightness to 70 percent","answers":{"intent":"set_brightness","slots":[{"label":"device","start":4,"end":17},{"label":"value","start":32,"end":42}],"needs_confirmation":false}}
+{"state":"Please can you play Bach tonight","answers":{"intent":"play_music","slots":[{"label":"value","start":20,"end":24},{"label":"time","start":25,"end":32}],"needs_confirmation":false}}
+{"state":"can you play my workout mix at 7am","answers":{"intent":"play_music","slots":[{"label":"value","start":13,"end":27},{"label":"time","start":28,"end":34}],"needs_confirmation":false}}
+{"state":"is the front door still on?","answers":{"intent":"query_status","slots":[{"label":"device","start":7,"end":17}],"needs_confirmation":false}}
+{"state":"please play Bach in the garage","answers":{"intent":"play_music","slots":[{"label":"value","start":12,"end":16},{"label":"room","start":24,"end":30}],"needs_confirmation":false}}
+{"state":"make it 23 degrees in the garage","answers":{"intent":"set_temperature","slots":[{"label":"value","start":8,"end":18},{"label":"room","start":26,"end":32}],"needs_confirmation":false}}
+{"state":"put on my workout mix","answers":{"intent":"play_music","slots":[{"label":"value","start":7,"end":21}],"needs_confirmation":false}}
+{"state":"Turn on the lights at 22:30","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":18},{"label":"time","start":19,"end":27}],"needs_confirmation":false}}
+{"state":"set the bathroom to 17 degrees","answers":{"intent":"set_temperature","slots":[{"label":"room","start":8,"end":16},{"label":"value","start":20,"end":30}],"needs_confirmation":false}}
+{"state":"Please play lo-fi beats in the kitchen","answers":{"intent":"play_music","slots":[{"label":"value","start":12,"end":23},{"label":"room","start":31,"end":38}],"needs_confirmation":false}}
+{"state":"lock the back door","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":18}],"needs_confirmation":false}}
+{"state":"hey home, turn on the fan in the office","answers":{"intent":"turn_on","slots":[{"label":"device","start":22,"end":25},{"label":"room","start":33,"end":39}],"needs_confirmation":false}}
+{"state":"switch off the lights at sunset","answers":{"intent":"turn_off","slots":[{"label":"device","start":15,"end":21},{"label":"time","start":22,"end":31}],"needs_confirmation":false}}
+{"state":"close and lock the front door tomorrow morning","answers":{"intent":"lock_control","slots":[{"label":"device","start":19,"end":29},{"label":"time","start":30,"end":46}],"needs_confirmation":false}}
+{"state":"Put on the morning playlist","answers":{"intent":"play_music","slots":[{"label":"value","start":7,"end":27}],"needs_confirmation":false}}
+{"state":"ok so switch off the coffee machine at 22:30","answers":{"intent":"turn_off","slots":[{"label":"device","start":21,"end":35},{"label":"time","start":36,"end":44}],"needs_confirmation":false}}
+{"state":"Close and lock the garage door tonight","answers":{"intent":"lock_control","slots":[{"label":"device","start":19,"end":30},{"label":"time","start":31,"end":38}],"needs_confirmation":false}}
+{"state":"turn on the coffee machine in the office","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":26},{"label":"room","start":34,"end":40}],"needs_confirmation":false}}
+{"state":"What's the temperature in the kitchen?","answers":{"intent":"query_status","slots":[{"label":"room","start":30,"end":37}],"needs_confirmation":false}}
+{"state":"dim the kitchen ceiling light to 70 percent","answers":{"intent":"set_brightness","slots":[{"label":"room","start":8,"end":15},{"label":"device","start":16,"end":29},{"label":"value","start":33,"end":43}],"needs_confirmation":false}}
+{"state":"did I leave the heater open?","answers":{"intent":"query_status","slots":[{"label":"device","start":16,"end":22}],"needs_confirmation":false}}
+{"state":"Ok so what's the temperature in the bathroom?","answers":{"intent":"query_status","slots":[{"label":"room","start":36,"end":44}],"needs_confirmation":false}}
+{"state":"Hey home, turn off the robot vacuum in the office","answers":{"intent":"turn_off","slots":[{"label":"device","start":23,"end":35},{"label":"room","start":43,"end":49}],"needs_confirmation":false}}
+{"state":"Please switch off the ceiling light at 7am","answers":{"intent":"turn_off","slots":[{"label":"device","start":22,"end":35},{"label":"time","start":36,"end":42}],"needs_confirmation":false}}
+{"state":"Hey home, is the coffee machine still on?","answers":{"intent":"query_status","slots":[{"label":"device","start":17,"end":31}],"needs_confirmation":false}}
+{"state":"switch the bedroom led strip on","answers":{"intent":"turn_on","slots":[{"label":"room","start":11,"end":18},{"label":"device","start":19,"end":28}],"needs_confirmation":false}}
+{"state":"Ok so switch the bedroom lamp on","answers":{"intent":"turn_on","slots":[{"label":"room","start":17,"end":24},{"label":"device","start":25,"end":29}],"needs_confirmation":false}}
+{"state":"can you start the tv please","answers":{"intent":"turn_on","slots":[{"label":"device","start":18,"end":20}],"needs_confirmation":false}}
+{"state":"can you play lo-fi beats in 10 minutes","answers":{"intent":"play_music","slots":[{"label":"value","start":13,"end":24},{"label":"time","start":25,"end":38}],"needs_confirmation":false}}
+{"state":"hey home, is the heater still on?","answers":{"intent":"query_status","slots":[{"label":"device","start":17,"end":23}],"needs_confirmation":false}}
+{"state":"Did I leave the tv open?","answers":{"intent":"query_status","slots":[{"label":"device","start":16,"end":18}],"needs_confirmation":false}}
+{"state":"can you play some jazz at 7am","answers":{"intent":"play_music","slots":[{"label":"value","start":13,"end":22},{"label":"time","start":23,"end":29}],"needs_confirmation":false}}
+{"state":"Did I leave the dishwasher open?","answers":{"intent":"query_status","slots":[{"label":"device","start":16,"end":26}],"needs_confirmation":false}}
+{"state":"Dim the bathroom lights to 70%","answers":{"intent":"set_brightness","slots":[{"label":"room","start":8,"end":16},{"label":"device","start":17,"end":23},{"label":"value","start":27,"end":30}],"needs_confirmation":false}}
+{"state":"did I leave the front door open?","answers":{"intent":"query_status","slots":[{"label":"device","start":16,"end":26}],"needs_confirmation":false}}
+{"state":"put on my workout mix","answers":{"intent":"play_music","slots":[{"label":"value","start":7,"end":21}],"needs_confirmation":false}}
+{"state":"make it 17°C in the garden","answers":{"intent":"set_temperature","slots":[{"label":"value","start":8,"end":12},{"label":"room","start":20,"end":26}],"needs_confirmation":false}}
+{"state":"Close and lock the front door tomorrow morning","answers":{"intent":"lock_control","slots":[{"label":"device","start":19,"end":29},{"label":"time","start":30,"end":46}],"needs_confirmation":false}}
+{"state":"heat the living room to 17 degrees tomorrow morning","answers":{"intent":"set_temperature","slots":[{"label":"room","start":9,"end":20},{"label":"value","start":24,"end":34},{"label":"time","start":35,"end":51}],"needs_confirmation":false}}
+{"state":"dim the kitchen led strip to maximum","answers":{"intent":"set_brightness","slots":[{"label":"room","start":8,"end":15},{"label":"device","start":16,"end":25},{"label":"value","start":29,"end":36}],"needs_confirmation":false}}
+{"state":"is the fan still on?","answers":{"intent":"query_status","slots":[{"label":"device","start":7,"end":10}],"needs_confirmation":false}}
+{"state":"What's the temperature in the garden?","answers":{"intent":"query_status","slots":[{"label":"room","start":30,"end":36}],"needs_confirmation":false}}
+{"state":"turn off the robot vacuum in the garage","answers":{"intent":"turn_off","slots":[{"label":"device","start":13,"end":25},{"label":"room","start":33,"end":39}],"needs_confirmation":false}}
+{"state":"hey home, turn off the tv in the kitchen","answers":{"intent":"turn_off","slots":[{"label":"device","start":23,"end":25},{"label":"room","start":33,"end":40}],"needs_confirmation":false}}
+{"state":"hey home, close and lock the garage door at 7am","answers":{"intent":"lock_control","slots":[{"label":"device","start":29,"end":40},{"label":"time","start":41,"end":47}],"needs_confirmation":false}}
+{"state":"Unlock the front door","answers":{"intent":"lock_control","slots":[{"label":"device","start":11,"end":21}],"needs_confirmation":true}}
+{"state":"Turn on the lights in 10 minutes","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":18},{"label":"time","start":19,"end":32}],"needs_confirmation":false}}
+{"state":"lock the garage door","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":20}],"needs_confirmation":false}}
+{"state":"Can you start the fan please","answers":{"intent":"turn_on","slots":[{"label":"device","start":18,"end":21}],"needs_confirmation":false}}
+{"state":"Open the front door in 10 minutes","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":19},{"label":"time","start":20,"end":33}],"needs_confirmation":true}}
+{"state":"Ok so play Daft Punk in the office","answers":{"intent":"play_music","slots":[{"label":"value","start":11,"end":20},{"label":"room","start":28,"end":34}],"needs_confirmation":false}}
+{"state":"Computer, put on some jazz","answers":{"intent":"play_music","slots":[{"label":"value","start":17,"end":26}],"needs_confirmation":false}}
+{"state":"set the office to 16 degrees","answers":{"intent":"set_temperature","slots":[{"label":"room","start":8,"end":14},{"label":"value","start":18,"end":28}],"needs_confirmation":false}}
+{"state":"can you start the fan please","answers":{"intent":"turn_on","slots":[{"label":"device","start":18,"end":21}],"needs_confirmation":false}}
+{"state":"switch the kids room coffee machine on","answers":{"intent":"turn_on","slots":[{"label":"room","start":11,"end":20},{"label":"device","start":21,"end":35}],"needs_confirmation":false}}
+{"state":"please heat the garden to 16°C at sunset","answers":{"intent":"set_temperature","slots":[{"label":"room","start":16,"end":22},{"label":"value","start":26,"end":30},{"label":"time","start":31,"end":40}],"needs_confirmation":false}}
+{"state":"Open the garage door at 7am","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":20},{"label":"time","start":21,"end":27}],"needs_confirmation":true}}
+{"state":"switch the garden fan on","answers":{"intent":"turn_on","slots":[{"label":"room","start":11,"end":17},{"label":"device","start":18,"end":21}],"needs_confirmation":false}}
+{"state":"Hey home, can you start the tv please","answers":{"intent":"turn_on","slots":[{"label":"device","start":28,"end":30}],"needs_confirmation":false}}
+{"state":"Dim the kitchen lamp to half","answers":{"intent":"set_brightness","slots":[{"label":"room","start":8,"end":15},{"label":"device","start":16,"end":20},{"label":"value","start":24,"end":28}],"needs_confirmation":false}}
+{"state":"switch off the ceiling light in 10 minutes","answers":{"intent":"turn_off","slots":[{"label":"device","start":15,"end":28},{"label":"time","start":29,"end":42}],"needs_confirmation":false}}
+{"state":"dim the garage led strip to half","answers":{"intent":"set_brightness","slots":[{"label":"room","start":8,"end":14},{"label":"device","start":15,"end":24},{"label":"value","start":28,"end":32}],"needs_confirmation":false}}
+{"state":"Switch off the coffee machine tonight","answers":{"intent":"turn_off","slots":[{"label":"device","start":15,"end":29},{"label":"time","start":30,"end":37}],"needs_confirmation":false}}
+{"state":"put the lamp in the garden at maximum","answers":{"intent":"set_brightness","slots":[{"label":"device","start":8,"end":12},{"label":"room","start":20,"end":26},{"label":"value","start":30,"end":37}],"needs_confirmation":false}}
+{"state":"turn on the robot vacuum in the kids room","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":24},{"label":"room","start":32,"end":41}],"needs_confirmation":false}}
+{"state":"put the led strip in the office at maximum","answers":{"intent":"set_brightness","slots":[{"label":"device","start":8,"end":17},{"label":"room","start":25,"end":31},{"label":"value","start":35,"end":42}],"needs_confirmation":false}}
+{"state":"Open the back door at sunset","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":18},{"label":"time","start":19,"end":28}],"needs_confirmation":true}}
+{"state":"What's the temperature in the garden?","answers":{"intent":"query_status","slots":[{"label":"room","start":30,"end":36}],"needs_confirmation":false}}
+{"state":"Put on lo-fi beats","answers":{"intent":"play_music","slots":[{"label":"value","start":7,"end":18}],"needs_confirmation":false}}
+{"state":"play my workout mix in the bathroom","answers":{"intent":"play_music","slots":[{"label":"value","start":5,"end":19},{"label":"room","start":27,"end":35}],"needs_confirmation":false}}
+{"state":"play my workout mix in the bathroom","answers":{"intent":"play_music","slots":[{"label":"value","start":5,"end":19},{"label":"room","start":27,"end":35}],"needs_confirmation":false}}
+{"state":"unlock the front door","answers":{"intent":"lock_control","slots":[{"label":"device","start":11,"end":21}],"needs_confirmation":true}}
+{"state":"turn on the lights tomorrow morning","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":18},{"label":"time","start":19,"end":35}],"needs_confirmation":false}}
+{"state":"put the led strip in the hallway at 30 percent","answers":{"intent":"set_brightness","slots":[{"label":"device","start":8,"end":17},{"label":"room","start":25,"end":32},{"label":"value","start":36,"end":46}],"needs_confirmation":false}}
+{"state":"Turn off the coffee machine in the garden","answers":{"intent":"turn_off","slots":[{"label":"device","start":13,"end":27},{"label":"room","start":35,"end":41}],"needs_confirmation":false}}
+{"state":"set the garden to 19 degrees","answers":{"intent":"set_temperature","slots":[{"label":"room","start":8,"end":14},{"label":"value","start":18,"end":28}],"needs_confirmation":false}}
+{"state":"Heat the kids room to 23°C tonight","answers":{"intent":"set_temperature","slots":[{"label":"room","start":9,"end":18},{"label":"value","start":22,"end":26},{"label":"time","start":27,"end":34}],"needs_confirmation":false}}
+{"state":"what's the temperature in the kitchen?","answers":{"intent":"query_status","slots":[{"label":"room","start":30,"end":37}],"needs_confirmation":false}}
+{"state":"hey home, set the living room to 64 fahrenheit","answers":{"intent":"set_temperature","slots":[{"label":"room","start":18,"end":29},{"label":"value","start":33,"end":46}],"needs_confirmation":false}}
+{"state":"Computer, make it 60 fahrenheit in the hallway","answers":{"intent":"set_temperature","slots":[{"label":"value","start":18,"end":31},{"label":"room","start":39,"end":46}],"needs_confirmation":false}}
+{"state":"can you start the dishwasher please","answers":{"intent":"turn_on","slots":[{"label":"device","start":18,"end":28}],"needs_confirmation":false}}
+{"state":"switch off the tv in 10 minutes","answers":{"intent":"turn_off","slots":[{"label":"device","start":15,"end":17},{"label":"time","start":18,"end":31}],"needs_confirmation":false}}
+{"state":"close and lock the back door at sunset","answers":{"intent":"lock_control","slots":[{"label":"device","start":19,"end":28},{"label":"time","start":29,"end":38}],"needs_confirmation":false}}
+{"state":"heat the bathroom to 67 fahrenheit tonight","answers":{"intent":"set_temperature","slots":[{"label":"room","start":9,"end":17},{"label":"value","start":21,"end":34},{"label":"time","start":35,"end":42}],"needs_confirmation":false}}
+{"state":"make it 76 fahrenheit in the kitchen","answers":{"intent":"set_temperature","slots":[{"label":"value","start":8,"end":21},{"label":"room","start":29,"end":36}],"needs_confirmation":false}}
+{"state":"turn on the lamp in the kids room","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":16},{"label":"room","start":24,"end":33}],"needs_confirmation":false}}
+{"state":"play the morning playlist in the bathroom","answers":{"intent":"play_music","slots":[{"label":"value","start":5,"end":25},{"label":"room","start":33,"end":41}],"needs_confirmation":false}}
+{"state":"please is the air purifier still on?","answers":{"intent":"query_status","slots":[{"label":"device","start":14,"end":26}],"needs_confirmation":false}}
+{"state":"switch off the heater at 7am","answers":{"intent":"turn_off","slots":[{"label":"device","start":15,"end":21},{"label":"time","start":22,"end":28}],"needs_confirmation":false}}
+{"state":"computer, make it 24 degrees in the kids room","answers":{"intent":"set_temperature","slots":[{"label":"value","start":18,"end":28},{"label":"room","start":36,"end":45}],"needs_confirmation":false}}
+{"state":"Computer, lock the front door","answers":{"intent":"lock_control","slots":[{"label":"device","start":19,"end":29}],"needs_confirmation":false}}
+{"state":"computer, put on my workout mix","answers":{"intent":"play_music","slots":[{"label":"value","start":17,"end":31}],"needs_confirmation":false}}
+{"state":"Ok so switch off the coffee machine tomorrow morning","answers":{"intent":"turn_off","slots":[{"label":"device","start":21,"end":35},{"label":"time","start":36,"end":52}],"needs_confirmation":false}}
+{"state":"Heat the kitchen to 74 fahrenheit tonight","answers":{"intent":"set_temperature","slots":[{"label":"room","start":9,"end":16},{"label":"value","start":20,"end":33},{"label":"time","start":34,"end":41}],"needs_confirmation":false}}
+{"state":"make it 19 degrees in the bathroom","answers":{"intent":"set_temperature","slots":[{"label":"value","start":8,"end":18},{"label":"room","start":26,"end":34}],"needs_confirmation":false}}
+{"state":"Computer, set lights brightness to maximum","answers":{"intent":"set_brightness","slots":[{"label":"device","start":14,"end":20},{"label":"value","start":35,"end":42}],"needs_confirmation":false}}
+{"state":"Ok so put the ceiling light in the kids room at half","answers":{"intent":"set_brightness","slots":[{"label":"device","start":14,"end":27},{"label":"room","start":35,"end":44},{"label":"value","start":48,"end":52}],"needs_confirmation":false}}
+{"state":"close and lock the garage door at 7am","answers":{"intent":"lock_control","slots":[{"label":"device","start":19,"end":30},{"label":"time","start":31,"end":37}],"needs_confirmation":false}}
+{"state":"computer, dim the garden lamp to half","answers":{"intent":"set_brightness","slots":[{"label":"room","start":18,"end":24},{"label":"device","start":25,"end":29},{"label":"value","start":33,"end":37}],"needs_confirmation":false}}
+{"state":"is the fan still on?","answers":{"intent":"query_status","slots":[{"label":"device","start":7,"end":10}],"needs_confirmation":false}}
+{"state":"can you play some jazz at 22:30","answers":{"intent":"play_music","slots":[{"label":"value","start":13,"end":22},{"label":"time","start":23,"end":31}],"needs_confirmation":false}}
+{"state":"switch off the fan at 7am","answers":{"intent":"turn_off","slots":[{"label":"device","start":15,"end":18},{"label":"time","start":19,"end":25}],"needs_confirmation":false}}
+{"state":"please is the heater still on?","answers":{"intent":"query_status","slots":[{"label":"device","start":14,"end":20}],"needs_confirmation":false}}
+{"state":"Turn off the air purifier in the kids room","answers":{"intent":"turn_off","slots":[{"label":"device","start":13,"end":25},{"label":"room","start":33,"end":42}],"needs_confirmation":false}}
+{"state":"set led strip brightness to half","answers":{"intent":"set_brightness","slots":[{"label":"device","start":4,"end":13},{"label":"value","start":28,"end":32}],"needs_confirmation":false}}
+{"state":"close and lock the back door tonight","answers":{"intent":"lock_control","slots":[{"label":"device","start":19,"end":28},{"label":"time","start":29,"end":36}],"needs_confirmation":false}}
+{"state":"what's the temperature in the office?","answers":{"intent":"query_status","slots":[{"label":"room","start":30,"end":36}],"needs_confirmation":false}}
+{"state":"turn off the robot vacuum in the kitchen","answers":{"intent":"turn_off","slots":[{"label":"device","start":13,"end":25},{"label":"room","start":33,"end":40}],"needs_confirmation":false}}
+{"state":"switch the living room fan on","answers":{"intent":"turn_on","slots":[{"label":"room","start":11,"end":22},{"label":"device","start":23,"end":26}],"needs_confirmation":false}}
+{"state":"computer, make it 23°C in the kitchen","answers":{"intent":"set_temperature","slots":[{"label":"value","start":18,"end":22},{"label":"room","start":30,"end":37}],"needs_confirmation":false}}
+{"state":"kill the garden lights","answers":{"intent":"turn_off","slots":[{"label":"room","start":9,"end":15},{"label":"device","start":16,"end":22}],"needs_confirmation":false}}
+{"state":"make it 19 degrees in the hallway","answers":{"intent":"set_temperature","slots":[{"label":"value","start":8,"end":18},{"label":"room","start":26,"end":33}],"needs_confirmation":false}}
+{"state":"please put on Bach","answers":{"intent":"play_music","slots":[{"label":"value","start":14,"end":18}],"needs_confirmation":false}}
+{"state":"did I leave the back door open?","answers":{"intent":"query_status","slots":[{"label":"device","start":16,"end":25}],"needs_confirmation":false}}
+{"state":"Is the air purifier still on?","answers":{"intent":"query_status","slots":[{"label":"device","start":7,"end":19}],"needs_confirmation":false}}
+{"state":"please turn on the led strip tomorrow morning","answers":{"intent":"turn_on","slots":[{"label":"device","start":19,"end":28},{"label":"time","start":29,"end":45}],"needs_confirmation":false}}
+{"state":"lock the back door","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":18}],"needs_confirmation":false}}
+{"state":"put the reading lamp in the kids room at half","answers":{"intent":"set_brightness","slots":[{"label":"device","start":8,"end":20},{"label":"room","start":28,"end":37},{"label":"value","start":41,"end":45}],"needs_confirmation":false}}
+{"state":"set the kitchen to 74 fahrenheit","answers":{"intent":"set_temperature","slots":[{"label":"room","start":8,"end":15},{"label":"value","start":19,"end":32}],"needs_confirmation":false}}
+{"state":"kill the bathroom heater","answers":{"intent":"turn_off","slots":[{"label":"room","start":9,"end":17},{"label":"device","start":18,"end":24}],"needs_confirmation":false}}
+{"state":"close and lock the front door in 10 minutes","answers":{"intent":"lock_control","slots":[{"label":"device","start":19,"end":29},{"label":"time","start":30,"end":43}],"needs_confirmation":false}}
+{"state":"ok so put on the morning playlist","answers":{"intent":"play_music","slots":[{"label":"value","start":13,"end":33}],"needs_confirmation":false}}
+{"state":"Lock the front door","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":19}],"needs_confirmation":false}}
+{"state":"Turn on the lights in the bedroom","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":18},{"label":"room","start":26,"end":33}],"needs_confirmation":false}}
+{"state":"can you start the dishwasher please","answers":{"intent":"turn_on","slots":[{"label":"device","start":18,"end":28}],"needs_confirmation":false}}
+{"state":"can you start the dishwasher please","answers":{"intent":"turn_on","slots":[{"label":"device","start":18,"end":28}],"needs_confirmation":false}}
+{"state":"Set reading lamp brightness to half","answers":{"intent":"set_brightness","slots":[{"label":"device","start":4,"end":16},{"label":"value","start":31,"end":35}],"needs_confirmation":false}}
+{"state":"can you play lo-fi beats tonight","answers":{"intent":"play_music","slots":[{"label":"value","start":13,"end":24},{"label":"time","start":25,"end":32}],"needs_confirmation":false}}
+{"state":"heat the bathroom to 24°C in 10 minutes","answers":{"intent":"set_temperature","slots":[{"label":"room","start":9,"end":17},{"label":"value","start":21,"end":25},{"label":"time","start":26,"end":39}],"needs_confirmation":false}}
+{"state":"ok so put the ceiling light in the kitchen at half","answers":{"intent":"set_brightness","slots":[{"label":"device","start":14,"end":27},{"label":"room","start":35,"end":42},{"label":"value","start":46,"end":50}],"needs_confirmation":false}}
+{"state":"play Daft Punk in the garden","answers":{"intent":"play_music","slots":[{"label":"value","start":5,"end":14},{"label":"room","start":22,"end":28}],"needs_confirmation":false}}
+{"state":"play Daft Punk in the kids room","answers":{"intent":"play_music","slots":[{"label":"value","start":5,"end":14},{"label":"room","start":22,"end":31}],"needs_confirmation":false}}
+{"state":"kill the garage led strip","answers":{"intent":"turn_off","slots":[{"label":"room","start":9,"end":15},{"label":"device","start":16,"end":25}],"needs_confirmation":false}}
+{"state":"dim the bathroom led strip to half","answers":{"intent":"set_brightness","slots":[{"label":"room","start":8,"end":16},{"label":"device","start":17,"end":26},{"label":"value","start":30,"end":34}],"needs_confirmation":false}}
+{"state":"is the robot vacuum still on?","answers":{"intent":"query_status","slots":[{"label":"device","start":7,"end":19}],"needs_confirmation":false}}
+{"state":"ok so put the ceiling light in the bathroom at maximum","answers":{"intent":"set_brightness","slots":[{"label":"device","start":14,"end":27},{"label":"room","start":35,"end":43},{"label":"value","start":47,"end":54}],"needs_confirmation":false}}
+{"state":"ok so set lights brightness to maximum","answers":{"intent":"set_brightness","slots":[{"label":"device","start":10,"end":16},{"label":"value","start":31,"end":38}],"needs_confirmation":false}}
+{"state":"Ok so play Bach in the bathroom","answers":{"intent":"play_music","slots":[{"label":"value","start":11,"end":15},{"label":"room","start":23,"end":31}],"needs_confirmation":false}}
+{"state":"put the led strip in the office at maximum","answers":{"intent":"set_brightness","slots":[{"label":"device","start":8,"end":17},{"label":"room","start":25,"end":31},{"label":"value","start":35,"end":42}],"needs_confirmation":false}}
+{"state":"can you play the morning playlist at sunset","answers":{"intent":"play_music","slots":[{"label":"value","start":13,"end":33},{"label":"time","start":34,"end":43}],"needs_confirmation":false}}
+{"state":"put the reading lamp in the kids room at 50%","answers":{"intent":"set_brightness","slots":[{"label":"device","start":8,"end":20},{"label":"room","start":28,"end":37},{"label":"value","start":41,"end":44}],"needs_confirmation":false}}
+{"state":"switch off the coffee machine at sunset","answers":{"intent":"turn_off","slots":[{"label":"device","start":15,"end":29},{"label":"time","start":30,"end":39}],"needs_confirmation":false}}
+{"state":"unlock the front door","answers":{"intent":"lock_control","slots":[{"label":"device","start":11,"end":21}],"needs_confirmation":true}}
+{"state":"put on my workout mix","answers":{"intent":"play_music","slots":[{"label":"value","start":7,"end":21}],"needs_confirmation":false}}
+{"state":"What's the temperature in the office?","answers":{"intent":"query_status","slots":[{"label":"room","start":30,"end":36}],"needs_confirmation":false}}
+{"state":"Is the air purifier still on?","answers":{"intent":"query_status","slots":[{"label":"device","start":7,"end":19}],"needs_confirmation":false}}
+{"state":"Kill the kids room ceiling light","answers":{"intent":"turn_off","slots":[{"label":"room","start":9,"end":18},{"label":"device","start":19,"end":32}],"needs_confirmation":false}}
+{"state":"lock the back door","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":18}],"needs_confirmation":false}}
+{"state":"Dim the living room reading lamp to 20 percent","answers":{"intent":"set_brightness","slots":[{"label":"room","start":8,"end":19},{"label":"device","start":20,"end":32},{"label":"value","start":36,"end":46}],"needs_confirmation":false}}
+{"state":"Unlock the back door","answers":{"intent":"lock_control","slots":[{"label":"device","start":11,"end":20}],"needs_confirmation":true}}
+{"state":"did I leave the dishwasher open?","answers":{"intent":"query_status","slots":[{"label":"device","start":16,"end":26}],"needs_confirmation":false}}
+{"state":"can you play Bach at 22:30","answers":{"intent":"play_music","slots":[{"label":"value","start":13,"end":17},{"label":"time","start":18,"end":26}],"needs_confirmation":false}}
+{"state":"ok so can you play Bach tomorrow morning","answers":{"intent":"play_music","slots":[{"label":"value","start":19,"end":23},{"label":"time","start":24,"end":40}],"needs_confirmation":false}}
+{"state":"switch the hallway fan on","answers":{"intent":"turn_on","slots":[{"label":"room","start":11,"end":18},{"label":"device","start":19,"end":22}],"needs_confirmation":false}}
+{"state":"turn on the robot vacuum in the hallway","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":24},{"label":"room","start":32,"end":39}],"needs_confirmation":false}}
+{"state":"hey home, can you start the lamp please","answers":{"intent":"turn_on","slots":[{"label":"device","start":28,"end":32}],"needs_confirmation":false}}
+{"state":"Set lights brightness to half","answers":{"intent":"set_brightness","slots":[{"label":"device","start":4,"end":10},{"label":"value","start":25,"end":29}],"needs_confirmation":false}}
+{"state":"play Bach in the bathroom","answers":{"intent":"play_music","slots":[{"label":"value","start":5,"end":9},{"label":"room","start":17,"end":25}],"needs_confirmation":false}}
+{"state":"kill the office reading lamp","answers":{"intent":"turn_off","slots":[{"label":"room","start":9,"end":15},{"label":"device","start":16,"end":28}],"needs_confirmation":false}}
+{"state":"turn off the lamp in the hallway","answers":{"intent":"turn_off","slots":[{"label":"device","start":13,"end":17},{"label":"room","start":25,"end":32}],"needs_confirmation":false}}
+{"state":"Computer, can you start the led strip please","answers":{"intent":"turn_on","slots":[{"label":"device","start":28,"end":37}],"needs_confirmation":false}}
+{"state":"Computer, set the kitchen to 67 fahrenheit","answers":{"intent":"set_temperature","slots":[{"label":"room","start":18,"end":25},{"label":"value","start":29,"end":42}],"needs_confirmation":false}}
+{"state":"put on Bach","answers":{"intent":"play_music","slots":[{"label":"value","start":7,"end":11}],"needs_confirmation":false}}
+{"state":"Make it 21 degrees in the garage","answers":{"intent":"set_temperature","slots":[{"label":"value","start":8,"end":18},{"label":"room","start":26,"end":32}],"needs_confirmation":false}}
+{"state":"Dim the living room reading lamp to 20 percent","answers":{"intent":"set_brightness","slots":[{"label":"room","start":8,"end":19},{"label":"device","start":20,"end":32},{"label":"value","start":36,"end":46}],"needs_confirmation":false}}
+{"state":"turn off the reading lamp in the bedroom","answers":{"intent":"turn_off","slots":[{"label":"device","start":13,"end":25},{"label":"room","start":33,"end":40}],"needs_confirmation":false}}
+{"state":"hey home, dim the kitchen led strip to half","answers":{"intent":"set_brightness","slots":[{"label":"room","start":18,"end":25},{"label":"device","start":26,"end":35},{"label":"value","start":39,"end":43}],"needs_confirmation":false}}
+{"state":"dim the bathroom led strip to 40%","answers":{"intent":"set_brightness","slots":[{"label":"room","start":8,"end":16},{"label":"device","start":17,"end":26},{"label":"value","start":30,"end":33}],"needs_confirmation":false}}
+{"state":"hey home, is the air purifier still on?","answers":{"intent":"query_status","slots":[{"label":"device","start":17,"end":29}],"needs_confirmation":false}}
+{"state":"turn on the coffee machine in the office","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":26},{"label":"room","start":34,"end":40}],"needs_confirmation":false}}
+{"state":"What's the temperature in the bedroom?","answers":{"intent":"query_status","slots":[{"label":"room","start":30,"end":37}],"needs_confirmation":false}}
+{"state":"turn on the robot vacuum in the hallway","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":24},{"label":"room","start":32,"end":39}],"needs_confirmation":false}}
+{"state":"hey home, open the front door at sunset","answers":{"intent":"lock_control","slots":[{"label":"device","start":19,"end":29},{"label":"time","start":30,"end":39}],"needs_confirmation":true}}
+{"state":"open the garage door tomorrow morning","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":20},{"label":"time","start":21,"end":37}],"needs_confirmation":true}}
+{"state":"play some jazz in the bathroom","answers":{"intent":"play_music","slots":[{"label":"value","start":5,"end":14},{"label":"room","start":22,"end":30}],"needs_confirmation":false}}
+{"state":"hey home, can you play my workout mix in 10 minutes","answers":{"intent":"play_music","slots":[{"label":"value","start":23,"end":37},{"label":"time","start":38,"end":51}],"needs_confirmation":false}}
+{"state":"unlock the front door","answers":{"intent":"lock_control","slots":[{"label":"device","start":11,"end":21}],"needs_confirmation":true}}
+{"state":"Did I leave the heater open?","answers":{"intent":"query_status","slots":[{"label":"device","start":16,"end":22}],"needs_confirmation":false}}
+{"state":"Ok so kill the bathroom robot vacuum","answers":{"intent":"turn_off","slots":[{"label":"room","start":15,"end":23},{"label":"device","start":24,"end":36}],"needs_confirmation":false}}
+{"state":"Ok so switch off the dishwasher at 7am","answers":{"intent":"turn_off","slots":[{"label":"device","start":21,"end":31},{"label":"time","start":32,"end":38}],"needs_confirmation":false}}
+{"state":"Please put on lo-fi beats","answers":{"intent":"play_music","slots":[{"label":"value","start":14,"end":25}],"needs_confirmation":false}}
+{"state":"hey home, switch the garden tv on","answers":{"intent":"turn_on","slots":[{"label":"room","start":21,"end":27},{"label":"device","start":28,"end":30}],"needs_confirmation":false}}
+{"state":"what's the temperature in the kids room?","answers":{"intent":"query_status","slots":[{"label":"room","start":30,"end":39}],"needs_confirmation":false}}
+{"state":"ok so dim the bedroom reading lamp to maximum","answers":{"intent":"set_brightness","slots":[{"label":"room","start":14,"end":21},{"label":"device","start":22,"end":34},{"label":"value","start":38,"end":45}],"needs_confirmation":false}}
+{"state":"turn off the heater in the kids room","answers":{"intent":"turn_off","slots":[{"label":"device","start":13,"end":19},{"label":"room","start":27,"end":36}],"needs_confirmation":false}}
+{"state":"Heat the garage to 19 degrees at 22:30","answers":{"intent":"set_temperature","slots":[{"label":"room","start":9,"end":15},{"label":"value","start":19,"end":29},{"label":"time","start":30,"end":38}],"needs_confirmation":false}}
+{"state":"close and lock the back door in 10 minutes","answers":{"intent":"lock_control","slots":[{"label":"device","start":19,"end":28},{"label":"time","start":29,"end":42}],"needs_confirmation":false}}
+{"state":"close and lock the back door at sunset","answers":{"intent":"lock_control","slots":[{"label":"device","start":19,"end":28},{"label":"time","start":29,"end":38}],"needs_confirmation":false}}
+{"state":"open the back door at 7am","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":18},{"label":"time","start":19,"end":25}],"needs_confirmation":true}}
+{"state":"lock the back door","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":18}],"needs_confirmation":false}}
+{"state":"put on Daft Punk","answers":{"intent":"play_music","slots":[{"label":"value","start":7,"end":16}],"needs_confirmation":false}}
+{"state":"Computer, put the led strip in the bathroom at maximum","answers":{"intent":"set_brightness","slots":[{"label":"device","start":18,"end":27},{"label":"room","start":35,"end":43},{"label":"value","start":47,"end":54}],"needs_confirmation":false}}
+{"state":"Switch off the dishwasher at sunset","answers":{"intent":"turn_off","slots":[{"label":"device","start":15,"end":25},{"label":"time","start":26,"end":35}],"needs_confirmation":false}}
+{"state":"Switch off the led strip in 10 minutes","answers":{"intent":"turn_off","slots":[{"label":"device","start":15,"end":24},{"label":"time","start":25,"end":38}],"needs_confirmation":false}}
+{"state":"Can you start the reading lamp please","answers":{"intent":"turn_on","slots":[{"label":"device","start":18,"end":30}],"needs_confirmation":false}}
+{"state":"Ok so what's the temperature in the kids room?","answers":{"intent":"query_status","slots":[{"label":"room","start":36,"end":45}],"needs_confirmation":false}}
+{"state":"Heat the bathroom to 19°C at 22:30","answers":{"intent":"set_temperature","slots":[{"label":"room","start":9,"end":17},{"label":"value","start":21,"end":25},{"label":"time","start":26,"end":34}],"needs_confirmation":false}}
+{"state":"Ok so turn on the coffee machine tonight","answers":{"intent":"turn_on","slots":[{"label":"device","start":18,"end":32},{"label":"time","start":33,"end":40}],"needs_confirmation":false}}
+{"state":"hey home, set led strip brightness to maximum","answers":{"intent":"set_brightness","slots":[{"label":"device","start":14,"end":23},{"label":"value","start":38,"end":45}],"needs_confirmation":false}}
+{"state":"Put on Bach","answers":{"intent":"play_music","slots":[{"label":"value","start":7,"end":11}],"needs_confirmation":false}}
+{"state":"computer, dim the hallway ceiling light to 60 percent","answers":{"intent":"set_brightness","slots":[{"label":"room","start":18,"end":25},{"label":"device","start":26,"end":39},{"label":"value","start":43,"end":53}],"needs_confirmation":false}}
+{"state":"make it 19°C in the garden","answers":{"intent":"set_temperature","slots":[{"label":"value","start":8,"end":12},{"label":"room","start":20,"end":26}],"needs_confirmation":false}}
+{"state":"kill the kitchen fan","answers":{"intent":"turn_off","slots":[{"label":"room","start":9,"end":16},{"label":"device","start":17,"end":20}],"needs_confirmation":false}}
+{"state":"play the morning playlist in the office","answers":{"intent":"play_music","slots":[{"label":"value","start":5,"end":25},{"label":"room","start":33,"end":39}],"needs_confirmation":false}}
+{"state":"Set the garden to 69 fahrenheit","answers":{"intent":"set_temperature","slots":[{"label":"room","start":8,"end":14},{"label":"value","start":18,"end":31}],"needs_confirmation":false}}
+{"state":"Set the bedroom to 65 fahrenheit","answers":{"intent":"set_temperature","slots":[{"label":"room","start":8,"end":15},{"label":"value","start":19,"end":32}],"needs_confirmation":false}}
+{"state":"set the kitchen to 21°C","answers":{"intent":"set_temperature","slots":[{"label":"room","start":8,"end":15},{"label":"value","start":19,"end":23}],"needs_confirmation":false}}
+{"state":"Make it 61 fahrenheit in the hallway","answers":{"intent":"set_temperature","slots":[{"label":"value","start":8,"end":21},{"label":"room","start":29,"end":36}],"needs_confirmation":false}}
+{"state":"Can you start the led strip please","answers":{"intent":"turn_on","slots":[{"label":"device","start":18,"end":27}],"needs_confirmation":false}}
+{"state":"set lights brightness to half","answers":{"intent":"set_brightness","slots":[{"label":"device","start":4,"end":10},{"label":"value","start":25,"end":29}],"needs_confirmation":false}}
+{"state":"lock the front door","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":19}],"needs_confirmation":false}}
+{"state":"Switch off the reading lamp in 10 minutes","answers":{"intent":"turn_off","slots":[{"label":"device","start":15,"end":27},{"label":"time","start":28,"end":41}],"needs_confirmation":false}}
+{"state":"close and lock the front door in 10 minutes","answers":{"intent":"lock_control","slots":[{"label":"device","start":19,"end":29},{"label":"time","start":30,"end":43}],"needs_confirmation":false}}
+{"state":"Switch the bedroom coffee machine on","answers":{"intent":"turn_on","slots":[{"label":"room","start":11,"end":18},{"label":"device","start":19,"end":33}],"needs_confirmation":false}}
+{"state":"Computer, turn on the air purifier in the garden","answers":{"intent":"turn_on","slots":[{"label":"device","start":22,"end":34},{"label":"room","start":42,"end":48}],"needs_confirmation":false}}
+{"state":"Turn on the ceiling light at 22:30","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":25},{"label":"time","start":26,"end":34}],"needs_confirmation":false}}
+{"state":"put the reading lamp in the kids room at 90 percent","answers":{"intent":"set_brightness","slots":[{"label":"device","start":8,"end":20},{"label":"room","start":28,"end":37},{"label":"value","start":41,"end":51}],"needs_confirmation":false}}
+{"state":"turn on the lamp in the garage","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":16},{"label":"room","start":24,"end":30}],"needs_confirmation":false}}
+{"state":"can you play Daft Punk in 10 minutes","answers":{"intent":"play_music","slots":[{"label":"value","start":13,"end":22},{"label":"time","start":23,"end":36}],"needs_confirmation":false}}
+{"state":"Ok so is the tv still on?","answers":{"intent":"query_status","slots":[{"label":"device","start":13,"end":15}],"needs_confirmation":false}}
+{"state":"ok so set ceiling light brightness to 40 percent","answers":{"intent":"set_brightness","slots":[{"label":"device","start":10,"end":23},{"label":"value","start":38,"end":48}],"needs_confirmation":false}}
+{"state":"ok so lock the garage door","answers":{"intent":"lock_control","slots":[{"label":"device","start":15,"end":26}],"needs_confirmation":false}}
+{"state":"please put on Bach","answers":{"intent":"play_music","slots":[{"label":"value","start":14,"end":18}],"needs_confirmation":false}}
+{"state":"Computer, play the morning playlist in the garage","answers":{"intent":"play_music","slots":[{"label":"value","start":15,"end":35},{"label":"room","start":43,"end":49}],"needs_confirmation":false}}
+{"state":"play my workout mix in the garden","answers":{"intent":"play_music","slots":[{"label":"value","start":5,"end":19},{"label":"room","start":27,"end":33}],"needs_confirmation":false}}
+{"state":"can you start the ceiling light please","answers":{"intent":"turn_on","slots":[{"label":"device","start":18,"end":31}],"needs_confirmation":false}}
+{"state":"set the garden to 24°C","answers":{"intent":"set_temperature","slots":[{"label":"room","start":8,"end":14},{"label":"value","start":18,"end":22}],"needs_confirmation":false}}
+{"state":"turn off the heater in the garage","answers":{"intent":"turn_off","slots":[{"label":"device","start":13,"end":19},{"label":"room","start":27,"end":33}],"needs_confirmation":false}}
+{"state":"what's the temperature in the garden?","answers":{"intent":"query_status","slots":[{"label":"room","start":30,"end":36}],"needs_confirmation":false}}
+{"state":"Set lights brightness to 50%","answers":{"intent":"set_brightness","slots":[{"label":"device","start":4,"end":10},{"label":"value","start":25,"end":28}],"needs_confirmation":false}}
+{"state":"computer, set led strip brightness to 60 percent","answers":{"intent":"set_brightness","slots":[{"label":"device","start":14,"end":23},{"label":"value","start":38,"end":48}],"needs_confirmation":false}}
+{"state":"computer, heat the bathroom to 21 degrees tonight","answers":{"intent":"set_temperature","slots":[{"label":"room","start":19,"end":27},{"label":"value","start":31,"end":41},{"label":"time","start":42,"end":49}],"needs_confirmation":false}}
+{"state":"turn on the reading lamp in the garden","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":24},{"label":"room","start":32,"end":38}],"needs_confirmation":false}}
+{"state":"open the back door in 10 minutes","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":18},{"label":"time","start":19,"end":32}],"needs_confirmation":true}}
+{"state":"Make it 16 degrees in the kids room","answers":{"intent":"set_temperature","slots":[{"label":"value","start":8,"end":18},{"label":"room","start":26,"end":35}],"needs_confirmation":false}}
+{"state":"can you start the lamp please","answers":{"intent":"turn_on","slots":[{"label":"device","start":18,"end":22}],"needs_confirmation":false}}
+{"state":"hey home, can you play lo-fi beats tonight","answers":{"intent":"play_music","slots":[{"label":"value","start":23,"end":34},{"label":"time","start":35,"end":42}],"needs_confirmation":false}}
+{"state":"Turn on the fan in the bedroom","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":15},{"label":"room","start":23,"end":30}],"needs_confirmation":false}}
+{"state":"can you start the heater please","answers":{"intent":"turn_on","slots":[{"label":"device","start":18,"end":24}],"needs_confirmation":false}}
+{"state":"computer, make it 17°C in the garage","answers":{"intent":"set_temperature","slots":[{"label":"value","start":18,"end":22},{"label":"room","start":30,"end":36}],"needs_confirmation":false}}
+{"state":"unlock the front door","answers":{"intent":"lock_control","slots":[{"label":"device","start":11,"end":21}],"needs_confirmation":true}}
+{"state":"Turn on the robot vacuum at sunset","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":24},{"label":"time","start":25,"end":34}],"needs_confirmation":false}}
+{"state":"lock the back door","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":18}],"needs_confirmation":false}}
+{"state":"What's the temperature in the office?","answers":{"intent":"query_status","slots":[{"label":"room","start":30,"end":36}],"needs_confirmation":false}}
+{"state":"computer, turn off the fan in the garden","answers":{"intent":"turn_off","slots":[{"label":"device","start":23,"end":26},{"label":"room","start":34,"end":40}],"needs_confirmation":false}}
+{"state":"set led strip brightness to maximum","answers":{"intent":"set_brightness","slots":[{"label":"device","start":4,"end":13},{"label":"value","start":28,"end":35}],"needs_confirmation":false}}
+{"state":"put the lamp in the office at half","answers":{"intent":"set_brightness","slots":[{"label":"device","start":8,"end":12},{"label":"room","start":20,"end":26},{"label":"value","start":30,"end":34}],"needs_confirmation":false}}
+{"state":"Turn on the ceiling light in the living room","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":25},{"label":"room","start":33,"end":44}],"needs_confirmation":false}}
+{"state":"switch the living room lamp on","answers":{"intent":"turn_on","slots":[{"label":"room","start":11,"end":22},{"label":"device","start":23,"end":27}],"needs_confirmation":false}}
+{"state":"Heat the hallway to 20 degrees at 7am","answers":{"intent":"set_temperature","slots":[{"label":"room","start":9,"end":16},{"label":"value","start":20,"end":30},{"label":"time","start":31,"end":37}],"needs_confirmation":false}}
+{"state":"can you play the morning playlist at 22:30","answers":{"intent":"play_music","slots":[{"label":"value","start":13,"end":33},{"label":"time","start":34,"end":42}],"needs_confirmation":false}}
+{"state":"kill the bathroom lights","answers":{"intent":"turn_off","slots":[{"label":"room","start":9,"end":17},{"label":"device","start":18,"end":24}],"needs_confirmation":false}}
+{"state":"switch the office air purifier on","answers":{"intent":"turn_on","slots":[{"label":"room","start":11,"end":17},{"label":"device","start":18,"end":30}],"needs_confirmation":false}}
+{"state":"switch off the coffee machine tonight","answers":{"intent":"turn_off","slots":[{"label":"device","start":15,"end":29},{"label":"time","start":30,"end":37}],"needs_confirmation":false}}
+{"state":"is the robot vacuum still on?","answers":{"intent":"query_status","slots":[{"label":"device","start":7,"end":19}],"needs_confirmation":false}}
+{"state":"switch off the fan tomorrow morning","answers":{"intent":"turn_off","slots":[{"label":"device","start":15,"end":18},{"label":"time","start":19,"end":35}],"needs_confirmation":false}}
+{"state":"is the garage door still on?","answers":{"intent":"query_status","slots":[{"label":"device","start":7,"end":18}],"needs_confirmation":false}}
+{"state":"open the front door at sunset","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":19},{"label":"time","start":20,"end":29}],"needs_confirmation":true}}
+{"state":"ok so kill the hallway heater","answers":{"intent":"turn_off","slots":[{"label":"room","start":15,"end":22},{"label":"device","start":23,"end":29}],"needs_confirmation":false}}
+{"state":"turn off the lamp in the office","answers":{"intent":"turn_off","slots":[{"label":"device","start":13,"end":17},{"label":"room","start":25,"end":31}],"needs_confirmation":false}}
+{"state":"close and lock the garage door in 10 minutes","answers":{"intent":"lock_control","slots":[{"label":"device","start":19,"end":30},{"label":"time","start":31,"end":44}],"needs_confirmation":false}}
+{"state":"Turn on the lights in the office","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":18},{"label":"room","start":26,"end":32}],"needs_confirmation":false}}
+{"state":"kill the kids room tv","answers":{"intent":"turn_off","slots":[{"label":"room","start":9,"end":18},{"label":"device","start":19,"end":21}],"needs_confirmation":false}}
+{"state":"What's the temperature in the bedroom?","answers":{"intent":"query_status","slots":[{"label":"room","start":30,"end":37}],"needs_confirmation":false}}
+{"state":"Can you play the morning playlist at 22:30","answers":{"intent":"play_music","slots":[{"label":"value","start":13,"end":33},{"label":"time","start":34,"end":42}],"needs_confirmation":false}}
+{"state":"turn on the robot vacuum in the office","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":24},{"label":"room","start":32,"end":38}],"needs_confirmation":false}}
+{"state":"Make it 17 degrees in the bedroom","answers":{"intent":"set_temperature","slots":[{"label":"value","start":8,"end":18},{"label":"room","start":26,"end":33}],"needs_confirmation":false}}
+{"state":"close and lock the front door tonight","answers":{"intent":"lock_control","slots":[{"label":"device","start":19,"end":29},{"label":"time","start":30,"end":37}],"needs_confirmation":false}}
+{"state":"turn off the lamp in the kids room","answers":{"intent":"turn_off","slots":[{"label":"device","start":13,"end":17},{"label":"room","start":25,"end":34}],"needs_confirmation":false}}
+{"state":"close and lock the garage door tonight","answers":{"intent":"lock_control","slots":[{"label":"device","start":19,"end":30},{"label":"time","start":31,"end":38}],"needs_confirmation":false}}
+{"state":"Ok so switch off the tv at sunset","answers":{"intent":"turn_off","slots":[{"label":"device","start":21,"end":23},{"label":"time","start":24,"end":33}],"needs_confirmation":false}}
+{"state":"Computer, kill the kids room led strip","answers":{"intent":"turn_off","slots":[{"label":"room","start":19,"end":28},{"label":"device","start":29,"end":38}],"needs_confirmation":false}}
+{"state":"ok so heat the living room to 16 degrees tomorrow morning","answers":{"intent":"set_temperature","slots":[{"label":"room","start":15,"end":26},{"label":"value","start":30,"end":40},{"label":"time","start":41,"end":57}],"needs_confirmation":false}}
+{"state":"switch off the air purifier in 10 minutes","answers":{"intent":"turn_off","slots":[{"label":"device","start":15,"end":27},{"label":"time","start":28,"end":41}],"needs_confirmation":false}}
+{"state":"switch off the coffee machine tonight","answers":{"intent":"turn_off","slots":[{"label":"device","start":15,"end":29},{"label":"time","start":30,"end":37}],"needs_confirmation":false}}
+{"state":"set the garden to 17°C","answers":{"intent":"set_temperature","slots":[{"label":"room","start":8,"end":14},{"label":"value","start":18,"end":22}],"needs_confirmation":false}}
+{"state":"Can you start the robot vacuum please","answers":{"intent":"turn_on","slots":[{"label":"device","start":18,"end":30}],"needs_confirmation":false}}
+{"state":"Please dim the garage led strip to 40 percent","answers":{"intent":"set_brightness","slots":[{"label":"room","start":15,"end":21},{"label":"device","start":22,"end":31},{"label":"value","start":35,"end":45}],"needs_confirmation":false}}
+{"state":"Is the garage door still on?","answers":{"intent":"query_status","slots":[{"label":"device","start":7,"end":18}],"needs_confirmation":false}}
+{"state":"Did I leave the back door open?","answers":{"intent":"query_status","slots":[{"label":"device","start":16,"end":25}],"needs_confirmation":false}}
+{"state":"what's the temperature in the kids room?","answers":{"intent":"query_status","slots":[{"label":"room","start":30,"end":39}],"needs_confirmation":false}}
+{"state":"Set lamp brightness to maximum","answers":{"intent":"set_brightness","slots":[{"label":"device","start":4,"end":8},{"label":"value","start":23,"end":30}],"needs_confirmation":false}}
+{"state":"can you play lo-fi beats in 10 minutes","answers":{"intent":"play_music","slots":[{"label":"value","start":13,"end":24},{"label":"time","start":25,"end":38}],"needs_confirmation":false}}
+{"state":"Put on lo-fi beats","answers":{"intent":"play_music","slots":[{"label":"value","start":7,"end":18}],"needs_confirmation":false}}
+{"state":"did I leave the garage door open?","answers":{"intent":"query_status","slots":[{"label":"device","start":16,"end":27}],"needs_confirmation":false}}
+{"state":"switch off the lights in 10 minutes","answers":{"intent":"turn_off","slots":[{"label":"device","start":15,"end":21},{"label":"time","start":22,"end":35}],"needs_confirmation":false}}
+{"state":"can you start the lights please","answers":{"intent":"turn_on","slots":[{"label":"device","start":18,"end":24}],"needs_confirmation":false}}
+{"state":"Computer, put on my workout mix","answers":{"intent":"play_music","slots":[{"label":"value","start":17,"end":31}],"needs_confirmation":false}}
+{"state":"Put on Bach","answers":{"intent":"play_music","slots":[{"label":"value","start":7,"end":11}],"needs_confirmation":false}}
+{"state":"lock the back door","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":18}],"needs_confirmation":false}}
+{"state":"what's the temperature in the garden?","answers":{"intent":"query_status","slots":[{"label":"room","start":30,"end":36}],"needs_confirmation":false}}
+{"state":"turn on the robot vacuum in 10 minutes","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":24},{"label":"time","start":25,"end":38}],"needs_confirmation":false}}
+{"state":"Put on the morning playlist","answers":{"intent":"play_music","slots":[{"label":"value","start":7,"end":27}],"needs_confirmation":false}}
+{"state":"computer, heat the kitchen to 19°C at 22:30","answers":{"intent":"set_temperature","slots":[{"label":"room","start":19,"end":26},{"label":"value","start":30,"end":34},{"label":"time","start":35,"end":43}],"needs_confirmation":false}}
+{"state":"Can you start the tv please","answers":{"intent":"turn_on","slots":[{"label":"device","start":18,"end":20}],"needs_confirmation":false}}
+{"state":"lock the garage door","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":20}],"needs_confirmation":false}}
+{"state":"Computer, put on some jazz","answers":{"intent":"play_music","slots":[{"label":"value","start":17,"end":26}],"needs_confirmation":false}}
+{"state":"Hey home, close and lock the garage door tonight","answers":{"intent":"lock_control","slots":[{"label":"device","start":29,"end":40},{"label":"time","start":41,"end":48}],"needs_confirmation":false}}
+{"state":"set lights brightness to 80 percent","answers":{"intent":"set_brightness","slots":[{"label":"device","start":4,"end":10},{"label":"value","start":25,"end":35}],"needs_confirmation":false}}
+{"state":"did I leave the back door open?","answers":{"intent":"query_status","slots":[{"label":"device","start":16,"end":25}],"needs_confirmation":false}}
+{"state":"computer, set the office to 61 fahrenheit","answers":{"intent":"set_temperature","slots":[{"label":"room","start":18,"end":24},{"label":"value","start":28,"end":41}],"needs_confirmation":false}}
+{"state":"unlock the back door","answers":{"intent":"lock_control","slots":[{"label":"device","start":11,"end":20}],"needs_confirmation":true}}
+{"state":"switch the garden air purifier on","answers":{"intent":"turn_on","slots":[{"label":"room","start":11,"end":17},{"label":"device","start":18,"end":30}],"needs_confirmation":false}}
+{"state":"heat the kitchen to 19°C in 10 minutes","answers":{"intent":"set_temperature","slots":[{"label":"room","start":9,"end":16},{"label":"value","start":20,"end":24},{"label":"time","start":25,"end":38}],"needs_confirmation":false}}
+{"state":"can you start the heater please","answers":{"intent":"turn_on","slots":[{"label":"device","start":18,"end":24}],"needs_confirmation":false}}
+{"state":"turn off the heater in the garden","answers":{"intent":"turn_off","slots":[{"label":"device","start":13,"end":19},{"label":"room","start":27,"end":33}],"needs_confirmation":false}}
+{"state":"play some jazz in the living room","answers":{"intent":"play_music","slots":[{"label":"value","start":5,"end":14},{"label":"room","start":22,"end":33}],"needs_confirmation":false}}
+{"state":"Hey home, open the front door tomorrow morning","answers":{"intent":"lock_control","slots":[{"label":"device","start":19,"end":29},{"label":"time","start":30,"end":46}],"needs_confirmation":true}}
+{"state":"What's the temperature in the kids room?","answers":{"intent":"query_status","slots":[{"label":"room","start":30,"end":39}],"needs_confirmation":false}}
+{"state":"Turn on the ceiling light at sunset","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":25},{"label":"time","start":26,"end":35}],"needs_confirmation":false}}
+{"state":"Make it 24 degrees in the office","answers":{"intent":"set_temperature","slots":[{"label":"value","start":8,"end":18},{"label":"room","start":26,"end":32}],"needs_confirmation":false}}
+{"state":"Computer, unlock the front door","answers":{"intent":"lock_control","slots":[{"label":"device","start":21,"end":31}],"needs_confirmation":true}}
+{"state":"put on the morning playlist","answers":{"intent":"play_music","slots":[{"label":"value","start":7,"end":27}],"needs_confirmation":false}}
+{"state":"ok so switch the bathroom coffee machine on","answers":{"intent":"turn_on","slots":[{"label":"room","start":17,"end":25},{"label":"device","start":26,"end":40}],"needs_confirmation":false}}
+{"state":"turn off the air purifier in the living room","answers":{"intent":"turn_off","slots":[{"label":"device","start":13,"end":25},{"label":"room","start":33,"end":44}],"needs_confirmation":false}}
+{"state":"close and lock the back door tomorrow morning","answers":{"intent":"lock_control","slots":[{"label":"device","start":19,"end":28},{"label":"time","start":29,"end":45}],"needs_confirmation":false}}
+{"state":"open the back door tonight","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":18},{"label":"time","start":19,"end":26}],"needs_confirmation":true}}
+{"state":"can you play the morning playlist tonight","answers":{"intent":"play_music","slots":[{"label":"value","start":13,"end":33},{"label":"time","start":34,"end":41}],"needs_confirmation":false}}
+{"state":"Ok so what's the temperature in the bathroom?","answers":{"intent":"query_status","slots":[{"label":"room","start":36,"end":44}],"needs_confirmation":false}}
+{"state":"switch off the led strip at sunset","answers":{"intent":"turn_off","slots":[{"label":"device","start":15,"end":24},{"label":"time","start":25,"end":34}],"needs_confirmation":false}}
+{"state":"hey home, play some jazz in the office","answers":{"intent":"play_music","slots":[{"label":"value","start":15,"end":24},{"label":"room","start":32,"end":38}],"needs_confirmation":false}}
+{"state":"is the back door still on?","answers":{"intent":"query_status","slots":[{"label":"device","start":7,"end":16}],"needs_confirmation":false}}
+{"state":"Put on lo-fi beats","answers":{"intent":"play_music","slots":[{"label":"value","start":7,"end":18}],"needs_confirmation":false}}
+{"state":"Switch off the ceiling light at 22:30","answers":{"intent":"turn_off","slots":[{"label":"device","start":15,"end":28},{"label":"time","start":29,"end":37}],"needs_confirmation":false}}
+{"state":"Ok so close and lock the back door at 7am","answers":{"intent":"lock_control","slots":[{"label":"device","start":25,"end":34},{"label":"time","start":35,"end":41}],"needs_confirmation":false}}
+{"state":"Computer, make it 18°C in the garage","answers":{"intent":"set_temperature","slots":[{"label":"value","start":18,"end":22},{"label":"room","start":30,"end":36}],"needs_confirmation":false}}
+{"state":"please kill the hallway heater","answers":{"intent":"turn_off","slots":[{"label":"room","start":16,"end":23},{"label":"device","start":24,"end":30}],"needs_confirmation":false}}
+{"state":"Put on some jazz","answers":{"intent":"play_music","slots":[{"label":"value","start":7,"end":16}],"needs_confirmation":false}}
+{"state":"Ok so turn off the lamp in the bathroom","answers":{"intent":"turn_off","slots":[{"label":"device","start":19,"end":23},{"label":"room","start":31,"end":39}],"needs_confirmation":false}}
+{"state":"put on my workout mix","answers":{"intent":"play_music","slots":[{"label":"value","start":7,"end":21}],"needs_confirmation":false}}
+{"state":"lock the back door","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":18}],"needs_confirmation":false}}
+{"state":"turn off the coffee machine in the bathroom","answers":{"intent":"turn_off","slots":[{"label":"device","start":13,"end":27},{"label":"room","start":35,"end":43}],"needs_confirmation":false}}
+{"state":"computer, heat the garden to 18 degrees tomorrow morning","answers":{"intent":"set_temperature","slots":[{"label":"room","start":19,"end":25},{"label":"value","start":29,"end":39},{"label":"time","start":40,"end":56}],"needs_confirmation":false}}
+{"state":"Computer, unlock the garage door","answers":{"intent":"lock_control","slots":[{"label":"device","start":21,"end":32}],"needs_confirmation":true}}
+{"state":"hey home, put the led strip in the kitchen at half","answers":{"intent":"set_brightness","slots":[{"label":"device","start":18,"end":27},{"label":"room","start":35,"end":42},{"label":"value","start":46,"end":50}],"needs_confirmation":false}}
+{"state":"Ok so put the lamp in the bedroom at 70%","answers":{"intent":"set_brightness","slots":[{"label":"device","start":14,"end":18},{"label":"room","start":26,"end":33},{"label":"value","start":37,"end":40}],"needs_confirmation":false}}
+{"state":"please put the lamp in the bathroom at 30%","answers":{"intent":"set_brightness","slots":[{"label":"device","start":15,"end":19},{"label":"room","start":27,"end":35},{"label":"value","start":39,"end":42}],"needs_confirmation":false}}
+{"state":"turn on the robot vacuum tonight","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":24},{"label":"time","start":25,"end":32}],"needs_confirmation":false}}
+{"state":"Ok so turn off the reading lamp in the bathroom","answers":{"intent":"turn_off","slots":[{"label":"device","start":19,"end":31},{"label":"room","start":39,"end":47}],"needs_confirmation":false}}
+{"state":"put the ceiling light in the garden at maximum","answers":{"intent":"set_brightness","slots":[{"label":"device","start":8,"end":21},{"label":"room","start":29,"end":35},{"label":"value","start":39,"end":46}],"needs_confirmation":false}}
+{"state":"Turn on the lights at 7am","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":18},{"label":"time","start":19,"end":25}],"needs_confirmation":false}}
+{"state":"what's the temperature in the bathroom?","answers":{"intent":"query_status","slots":[{"label":"room","start":30,"end":38}],"needs_confirmation":false}}
+{"state":"kill the office led strip","answers":{"intent":"turn_off","slots":[{"label":"room","start":9,"end":15},{"label":"device","start":16,"end":25}],"needs_confirmation":false}}
+{"state":"put the lamp in the hallway at maximum","answers":{"intent":"set_brightness","slots":[{"label":"device","start":8,"end":12},{"label":"room","start":20,"end":27},{"label":"value","start":31,"end":38}],"needs_confirmation":false}}
+{"state":"play Bach in the living room","answers":{"intent":"play_music","slots":[{"label":"value","start":5,"end":9},{"label":"room","start":17,"end":28}],"needs_confirmation":false}}
+{"state":"What's the temperature in the kids room?","answers":{"intent":"query_status","slots":[{"label":"room","start":30,"end":39}],"needs_confirmation":false}}
+{"state":"Is the heater still on?","answers":{"intent":"query_status","slots":[{"label":"device","start":7,"end":13}],"needs_confirmation":false}}
+{"state":"Dim the garage reading lamp to 10%","answers":{"intent":"set_brightness","slots":[{"label":"room","start":8,"end":14},{"label":"device","start":15,"end":27},{"label":"value","start":31,"end":34}],"needs_confirmation":false}}
+{"state":"can you play Daft Punk at sunset","answers":{"intent":"play_music","slots":[{"label":"value","start":13,"end":22},{"label":"time","start":23,"end":32}],"needs_confirmation":false}}
+{"state":"Lock the garage door","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":20}],"needs_confirmation":false}}
+{"state":"Turn on the lights in the office","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":18},{"label":"room","start":26,"end":32}],"needs_confirmation":false}}
+{"state":"lock the back door","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":18}],"needs_confirmation":false}}
+{"state":"Can you play Bach in 10 minutes","answers":{"intent":"play_music","slots":[{"label":"value","start":13,"end":17},{"label":"time","start":18,"end":31}],"needs_confirmation":false}}
+{"state":"did I leave the heater open?","answers":{"intent":"query_status","slots":[{"label":"device","start":16,"end":22}],"needs_confirmation":false}}
+{"state":"Open the front door at 22:30","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":19},{"label":"time","start":20,"end":28}],"needs_confirmation":true}}
+{"state":"turn on the robot vacuum in 10 minutes","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":24},{"label":"time","start":25,"end":38}],"needs_confirmation":false}}
+{"state":"ok so kill the garage dishwasher","answers":{"intent":"turn_off","slots":[{"label":"room","start":15,"end":21},{"label":"device","start":22,"end":32}],"needs_confirmation":false}}
+{"state":"close and lock the front door tonight","answers":{"intent":"lock_control","slots":[{"label":"device","start":19,"end":29},{"label":"time","start":30,"end":37}],"needs_confirmation":false}}
+{"state":"Set the office to 24 degrees","answers":{"intent":"set_temperature","slots":[{"label":"room","start":8,"end":14},{"label":"value","start":18,"end":28}],"needs_confirmation":false}}
+{"state":"what's the temperature in the bedroom?","answers":{"intent":"query_status","slots":[{"label":"room","start":30,"end":37}],"needs_confirmation":false}}
+{"state":"Computer, turn off the heater in the garage","answers":{"intent":"turn_off","slots":[{"label":"device","start":23,"end":29},{"label":"room","start":37,"end":43}],"needs_confirmation":false}}
+{"state":"Can you play the morning playlist at sunset","answers":{"intent":"play_music","slots":[{"label":"value","start":13,"end":33},{"label":"time","start":34,"end":43}],"needs_confirmation":false}}
+{"state":"hey home, kill the living room reading lamp","answers":{"intent":"turn_off","slots":[{"label":"room","start":19,"end":30},{"label":"device","start":31,"end":43}],"needs_confirmation":false}}
+{"state":"turn off the tv in the garden","answers":{"intent":"turn_off","slots":[{"label":"device","start":13,"end":15},{"label":"room","start":23,"end":29}],"needs_confirmation":false}}
+{"state":"switch the hallway air purifier on","answers":{"intent":"turn_on","slots":[{"label":"room","start":11,"end":18},{"label":"device","start":19,"end":31}],"needs_confirmation":false}}
+{"state":"set the garage to 60 fahrenheit","answers":{"intent":"set_temperature","slots":[{"label":"room","start":8,"end":14},{"label":"value","start":18,"end":31}],"needs_confirmation":false}}
+{"state":"dim the living room lights to 40 percent","answers":{"intent":"set_brightness","slots":[{"label":"room","start":8,"end":19},{"label":"device","start":20,"end":26},{"label":"value","start":30,"end":40}],"needs_confirmation":false}}
+{"state":"kill the kids room tv","answers":{"intent":"turn_off","slots":[{"label":"room","start":9,"end":18},{"label":"device","start":19,"end":21}],"needs_confirmation":false}}
+{"state":"Heat the garage to 21 degrees tonight","answers":{"intent":"set_temperature","slots":[{"label":"room","start":9,"end":15},{"label":"value","start":19,"end":29},{"label":"time","start":30,"end":37}],"needs_confirmation":false}}
+{"state":"dim the bathroom ceiling light to 20 percent","answers":{"intent":"set_brightness","slots":[{"label":"room","start":8,"end":16},{"label":"device","start":17,"end":30},{"label":"value","start":34,"end":44}],"needs_confirmation":false}}
+{"state":"Did I leave the garage door open?","answers":{"intent":"query_status","slots":[{"label":"device","start":16,"end":27}],"needs_confirmation":false}}
+{"state":"set the kids room to 17°C","answers":{"intent":"set_temperature","slots":[{"label":"room","start":8,"end":17},{"label":"value","start":21,"end":25}],"needs_confirmation":false}}
+{"state":"computer, put the led strip in the garage at maximum","answers":{"intent":"set_brightness","slots":[{"label":"device","start":18,"end":27},{"label":"room","start":35,"end":41},{"label":"value","start":45,"end":52}],"needs_confirmation":false}}
+{"state":"what's the temperature in the office?","answers":{"intent":"query_status","slots":[{"label":"room","start":30,"end":36}],"needs_confirmation":false}}
+{"state":"open the back door at sunset","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":18},{"label":"time","start":19,"end":28}],"needs_confirmation":true}}
+{"state":"unlock the front door","answers":{"intent":"lock_control","slots":[{"label":"device","start":11,"end":21}],"needs_confirmation":true}}
+{"state":"unlock the back door","answers":{"intent":"lock_control","slots":[{"label":"device","start":11,"end":20}],"needs_confirmation":true}}
+{"state":"hey home, can you start the tv please","answers":{"intent":"turn_on","slots":[{"label":"device","start":28,"end":30}],"needs_confirmation":false}}
+{"state":"please switch off the air purifier tonight","answers":{"intent":"turn_off","slots":[{"label":"device","start":22,"end":34},{"label":"time","start":35,"end":42}],"needs_confirmation":false}}
+{"state":"ok so set the office to 72 fahrenheit","answers":{"intent":"set_temperature","slots":[{"label":"room","start":14,"end":20},{"label":"value","start":24,"end":37}],"needs_confirmation":false}}
+{"state":"can you play lo-fi beats at 22:30","answers":{"intent":"play_music","slots":[{"label":"value","start":13,"end":24},{"label":"time","start":25,"end":33}],"needs_confirmation":false}}
+{"state":"is the air purifier still on?","answers":{"intent":"query_status","slots":[{"label":"device","start":7,"end":19}],"needs_confirmation":false}}
+{"state":"Set the garden to 23 degrees","answers":{"intent":"set_temperature","slots":[{"label":"room","start":8,"end":14},{"label":"value","start":18,"end":28}],"needs_confirmation":false}}
+{"state":"Make it 20°C in the bathroom","answers":{"intent":"set_temperature","slots":[{"label":"value","start":8,"end":12},{"label":"room","start":20,"end":28}],"needs_confirmation":false}}
+{"state":"is the front door still on?","answers":{"intent":"query_status","slots":[{"label":"device","start":7,"end":17}],"needs_confirmation":false}}
+{"state":"turn on the heater in the bedroom","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":18},{"label":"room","start":26,"end":33}],"needs_confirmation":false}}
+{"state":"kill the kitchen ceiling light","answers":{"intent":"turn_off","slots":[{"label":"room","start":9,"end":16},{"label":"device","start":17,"end":30}],"needs_confirmation":false}}
+{"state":"make it 24°C in the kitchen","answers":{"intent":"set_temperature","slots":[{"label":"value","start":8,"end":12},{"label":"room","start":20,"end":27}],"needs_confirmation":false}}
+{"state":"turn on the coffee machine at sunset","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":26},{"label":"time","start":27,"end":36}],"needs_confirmation":false}}
+{"state":"can you start the fan please","answers":{"intent":"turn_on","slots":[{"label":"device","start":18,"end":21}],"needs_confirmation":false}}
+{"state":"computer, close and lock the garage door in 10 minutes","answers":{"intent":"lock_control","slots":[{"label":"device","start":29,"end":40},{"label":"time","start":41,"end":54}],"needs_confirmation":false}}
+{"state":"make it 22 degrees in the bathroom","answers":{"intent":"set_temperature","slots":[{"label":"value","start":8,"end":18},{"label":"room","start":26,"end":34}],"needs_confirmation":false}}
+{"state":"Can you play Daft Punk at 7am","answers":{"intent":"play_music","slots":[{"label":"value","start":13,"end":22},{"label":"time","start":23,"end":29}],"needs_confirmation":false}}
+{"state":"Set lights brightness to maximum","answers":{"intent":"set_brightness","slots":[{"label":"device","start":4,"end":10},{"label":"value","start":25,"end":32}],"needs_confirmation":false}}
+{"state":"unlock the front door","answers":{"intent":"lock_control","slots":[{"label":"device","start":11,"end":21}],"needs_confirmation":true}}
+{"state":"can you start the tv please","answers":{"intent":"turn_on","slots":[{"label":"device","start":18,"end":20}],"needs_confirmation":false}}
+{"state":"Computer, put the lights in the living room at 70 percent","answers":{"intent":"set_brightness","slots":[{"label":"device","start":18,"end":24},{"label":"room","start":32,"end":43},{"label":"value","start":47,"end":57}],"needs_confirmation":false}}
+{"state":"please what's the temperature in the garden?","answers":{"intent":"query_status","slots":[{"label":"room","start":37,"end":43}],"needs_confirmation":false}}
+{"state":"set led strip brightness to maximum","answers":{"intent":"set_brightness","slots":[{"label":"device","start":4,"end":13},{"label":"value","start":28,"end":35}],"needs_confirmation":false}}
+{"state":"computer, put the ceiling light in the kitchen at maximum","answers":{"intent":"set_brightness","slots":[{"label":"device","start":18,"end":31},{"label":"room","start":39,"end":46},{"label":"value","start":50,"end":57}],"needs_confirmation":false}}
+{"state":"What's the temperature in the living room?","answers":{"intent":"query_status","slots":[{"label":"room","start":30,"end":41}],"needs_confirmation":false}}
+{"state":"Lock the back door","answers":{"intent":"lock_control","slots":[{"label":"device","start":9,"end":18}],"needs_confirmation":false}}
+{"state":"can you play some jazz tomorrow morning","answers":{"intent":"play_music","slots":[{"label":"value","start":13,"end":22},{"label":"time","start":23,"end":39}],"needs_confirmation":false}}
+{"state":"turn on the ceiling light tomorrow morning","answers":{"intent":"turn_on","slots":[{"label":"device","start":12,"end":25},{"label":"time","start":26,"end":42}],"needs_confirmation":false}}
+{"state":"dim the kids room lamp to maximum","answers":{"intent":"set_brightness","slots":[{"label":"room","start":8,"end":17},{"label":"device","start":18,"end":22},{"label":"value","start":26,"end":33}],"needs_confirmation":false}}
+{"state":"please can you play my workout mix at sunset","answers":{"intent":"play_music","slots":[{"label":"value","start":20,"end":34},{"label":"time","start":35,"end":44}],"needs_confirmation":false}}
+{"state":"ok so put the ceiling light in the bedroom at half","answers":{"intent":"set_brightness","slots":[{"label":"device","start":14,"end":27},{"label":"room","start":35,"end":42},{"label":"value","start":46,"end":50}],"needs_confirmation":false}}
+{"state":"switch the kitchen reading lamp on","answers":{"intent":"turn_on","slots":[{"label":"room","start":11,"end":18},{"label":"device","start":19,"end":31}],"needs_confirmation":false}}

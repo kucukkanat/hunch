@@ -1,0 +1,27 @@
+{
+  "name": "invoice-entities",
+  "title": "Invoice entity extraction",
+  "description": "Pull vendor, customer, invoice number, date and amount out of invoice emails and receipts, and classify the currency. String state; spans + choice.",
+  "questions": {
+    "entities": {
+      "type": "spans",
+      "instructions": "Extract the invoice fields",
+      "criteria": {
+        "vendor": "The company that issued the invoice",
+        "customer": "The company or person being billed",
+        "invoice_number": "Invoice or receipt identifier",
+        "date": "Invoice date",
+        "amount": "Total amount with currency"
+      }
+    },
+    "currency": {
+      "type": "choice",
+      "instructions": "Which currency is the invoice in?",
+      "criteria": {
+        "EUR": "Euro, €",
+        "USD": "US dollar, $",
+        "GBP": "British pound, £"
+      }
+    }
+  }
+}

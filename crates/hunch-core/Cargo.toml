@@ -1,0 +1,19 @@
+[package]
+name = "hunch-core"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+burn.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+safetensors.workspace = true
+thiserror.workspace = true
+half.workspace = true
+unicode-normalization = "0.1"
+hunch-derive = { path = "../hunch-derive", optional = true }
+
+[features]
+default = ["derive"]
+derive = ["dep:hunch-derive"]

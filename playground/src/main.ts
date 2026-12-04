@@ -1,0 +1,621 @@
+import "./style.css";
+import type { Answer, DecisionResponse, Metrics, Progress, Questions, TrainReport, ModelInfo, Example, Span } from "hunch";
+
+// ---------------------------------------------------------------------------------------------
+// tiny DOM helper
+// ---------------------------------------------------------------------------------------------
+type Child = Node | string | number | null | undefined | false | Child[];
+function h(tag: string, attrs: Record<string, unknown> = {}, ...children: Child[]): HTMLElement {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith("on")) el.addEventListener(k.slice(2), v as EventListener);
+    else if (k === "style" && typeof v === "object") {
+      for (const [sk, sv] of Object.entries(v as Record<string, string>)) {
+        if (sk.startsWith("--")) el.style.setProperty(sk, sv);
+        else (el.style as unknown as Record<string, string>)[sk] = sv;
+      }
+    }
+    else el.setAttribute(k, v === true && !k.startsWith("aria-") ? "" : String(v));
+  }
+  const add = (c: Child) => {
+    if (c === null || c === undefined || c === false) return;
+    if (Array.isArray(c)) c.forEach(add);
+    else el.append(c instanceof Node ? c : String(c));
+  };
+  children.forEach(add);
+  return el;
+}
+const svgNS = "http://www.w3.org/2000/svg";
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+const fmt = (x: number | undefined, d = 2) => (x === undefined ? "–" : x.toFixed(d));
+
+// ---------------------------------------------------------------------------------------------
+// worker RPC
+// ---------------------------------------------------------------------------------------------
+const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+let seq = 0;
+const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void; onProgress?: (p: any) => void }>();
+worker.onmessage = (ev) => {
+  const m = ev.data;
+  const p = pending.get(m.id);
+  if (!p) return;
+  if (m.type === "progress") p.onProgress?.(m);
+  else {
+    pending.delete(m.id);
+    if (m.type === "error") p.reject(Object.assign(new Error(m.message), { code: m.code }));
+    else p.resolve(m);
+  }
+};
+function call<T = any>(msg: Record<string, unknown>, onProgress?: (p: any) => void): Promise<T> {
+  const id = ++seq;
+  return new Promise((resolve, reject) => {
+    pending.set(id, { resolve, reject, onProgress });
+    worker.postMessage({ ...msg, id });
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// state
+// ---------------------------------------------------------------------------------------------
+interface ModelEntry { tier: string; name: string; parts: string[]; bytes: number; source: string; dim: number; layers: number }
+interface DatasetEntry { name: string; title: string; description: string; examples: number }
+interface Task { name: string; title: string; description: string; questions: Questions }
+
+const S = {
+  models: [] as ModelEntry[],
+  tier: "",
+  info: undefined as ModelInfo | undefined,
+  loading: false,
+  datasets: [] as DatasetEntry[],
+  ds: "",
+  task: undefined as Task | undefined,
+  rows: [] as Example[],
+  tab: "try" as "try" | "train" | "data",
+  input: "",
+  expected: undefined as Record<string, unknown> | undefined,
+  response: undefined as DecisionResponse | undefined,
+  askMs: 0,
+  askTuned: false,
+  report: undefined as TrainReport | undefined,
+  trainedFor: "",
+  training: false,
+  curves: {} as Record<string, Progress[]>,
+  useTuned: true,
+  error: "",
+  status: "",
+  progress: 0,
+  opts: { rows: 300, epochs: 30, lr: 0.005, validation: 0.2, spanEpochs: 8 },
+  encoding: [0, 0] as [number, number],
+};
+
+const CUSTOM: Task = {
+  name: "custom",
+  title: "Your own data",
+  description: "Write your own questions and paste labeled JSONL rows, then train.",
+  questions: {
+    sentiment: { type: "choice", instructions: "What is the sentiment of the review?", criteria: { positive: "Happy, recommends it", negative: "Unhappy, complains", neutral: "Mixed or factual" } },
+    would_return: { type: "noul", instructions: "Will the customer buy again?", criteria: { true: "Says they will come back or buy again", false: "Says they will not return" } },
+    products: { type: "spans", instructions: "Extract the products mentioned", criteria: { product: "A product or item that was bought" } },
+  },
+};
+const CUSTOM_ROWS: Example[] = [
+  { state: "Loved the walnut desk, sturdy and easy to assemble. Ordering the matching shelf next.", answers: { sentiment: "positive", would_return: true, products: [{ label: "product", text: "walnut desk" }, { label: "product", text: "matching shelf" }] } },
+  { state: "The lamp arrived broken and support never answered. Never again.", answers: { sentiment: "negative", would_return: false, products: [{ label: "product", text: "lamp" }] } },
+  { state: "Delivery took five days. The chair is as described.", answers: { sentiment: "neutral", products: [{ label: "product", text: "chair" }] } },
+] as Example[];
+
+const app = document.getElementById("app")!;
+
+// ---------------------------------------------------------------------------------------------
+// data loading
+// ---------------------------------------------------------------------------------------------
+async function boot() {
+  try {
+    const [models, datasets] = await Promise.all([
+      fetch("./models/index.json").then((r) => (r.ok ? r.json() : [])),
+      fetch("./datasets/index.json").then((r) => r.json()),
+    ]);
+    S.models = models;
+    S.datasets = datasets;
+  } catch (e) {
+    S.error = `Could not load the sample index: ${(e as Error).message}`;
+  }
+  render();
+  if (S.datasets.length) await selectDataset(S.datasets[0].name);
+  const first = S.models.find((m) => m.tier === "nano") ?? S.models[0];
+  if (first) loadModel(first.tier);
+  else {
+    S.status = "No models found. Run scripts/build-models.sh, then reload.";
+    render();
+  }
+}
+
+async function selectDataset(name: string) {
+  S.ds = name;
+  S.response = undefined;
+  S.expected = undefined;
+  S.error = "";
+  if (S.trainedFor && S.trainedFor !== name) {
+    S.report = undefined;
+    S.curves = {};
+    S.trainedFor = "";
+    call({ type: "reset" });
+  }
+  if (name === "custom") {
+    S.task = structuredClone(CUSTOM);
+    S.rows = structuredClone(CUSTOM_ROWS);
+  } else {
+    const [task, data] = await Promise.all([
+      fetch(`./datasets/${name}/task.json`).then((r) => r.json()),
+      fetch(`./datasets/${name}/data.jsonl`).then((r) => r.text()),
+    ]);
+    S.task = task;
+    S.rows = data.trim().split("\n").map((l) => JSON.parse(l));
+  }
+  pickExample(0);
+  render();
+}
+
+function stateToInput(s: unknown) {
+  return typeof s === "string" ? s : JSON.stringify(s, null, 2);
+}
+
+function pickExample(i?: number) {
+  if (!S.rows.length) return;
+  const idx = i ?? Math.floor(Math.random() * S.rows.length);
+  S.input = stateToInput(S.rows[idx].state);
+  S.expected = S.rows[idx].answers as Record<string, unknown>;
+}
+
+function parseInput(): unknown {
+  const t = S.input.trim();
+  if (t.startsWith("{") || t.startsWith("[")) {
+    try {
+      return JSON.parse(t);
+    } catch {
+      /* treat as text */
+    }
+  }
+  return S.input;
+}
+
+async function loadModel(tier: string) {
+  const m = S.models.find((x) => x.tier === tier);
+  if (!m || S.loading) return;
+  S.tier = tier;
+  S.loading = true;
+  S.info = undefined;
+  S.report = undefined;
+  S.curves = {};
+  S.trainedFor = "";
+  S.response = undefined;
+  S.status = `Downloading ${m.name}`;
+  S.progress = 0;
+  render();
+  try {
+    const parts = m.parts.map((u) => new URL(u, location.href).href);
+    const r = await call({ type: "load", parts, bytes: m.bytes }, (p) => {
+      if (p.phase === "download") {
+        S.progress = p.done / p.total;
+        S.status = `Downloading ${m.name}: ${(p.done / 1e6).toFixed(1)} of ${(p.total / 1e6).toFixed(1)} MB`;
+      } else {
+        S.status = `Starting ${m.name}`;
+      }
+      renderStatus();
+    });
+    S.info = r.info;
+    S.status = `${m.name} ready`;
+    S.progress = 1;
+    S.loading = false;
+    render();
+    await ask();
+  } catch (e) {
+    S.loading = false;
+    S.status = "";
+    S.error = (e as Error).message;
+    render();
+  }
+}
+
+async function ask() {
+  if (!S.info || !S.task) return;
+  S.error = "";
+  try {
+    const r = await call({ type: "ask", questions: S.task.questions, state: parseInput(), useTuned: S.useTuned });
+    S.response = r.res;
+    S.askMs = r.ms;
+    S.askTuned = r.tuned;
+  } catch (e) {
+    S.error = (e as Error).message;
+  }
+  render();
+}
+
+/** A deterministic, spread-out subset (keeps in-browser training quick). */
+function sample<T>(rows: T[], n: number): T[] {
+  if (!n || rows.length <= n) return rows;
+  const step = rows.length / n;
+  return Array.from({ length: n }, (_, i) => rows[Math.floor(i * step)]);
+}
+
+async function train() {
+  if (!S.info || !S.task || S.training) return;
+  S.training = true;
+  S.encoding = [0, 0];
+  S.curves = {};
+  S.report = undefined;
+  S.error = "";
+  render();
+  try {
+    const r = await call(
+      { type: "train", task: S.task.name, questions: S.task.questions, examples: sample(S.rows, S.opts.rows), opts: S.opts },
+      (p) => {
+        if (p.phase !== "train") return;
+        const pr: Progress = p.progress;
+        if (pr.question === "(encoding)") S.encoding = [pr.epoch, pr.epochs];
+        else (S.curves[pr.question] ??= []).push(pr);
+        renderCurves();
+      },
+    );
+    S.report = r.report;
+    S.trainedFor = S.ds;
+    S.status = `Trained in ${(r.ms / 1000).toFixed(1)} s`;
+  } catch (e) {
+    S.error = (e as Error).message;
+  }
+  S.training = false;
+  render();
+}
+
+async function download() {
+  const r = await call({ type: "download" });
+  const blob = new Blob([r.bytes], { type: "application/octet-stream" });
+  const a = h("a", { href: URL.createObjectURL(blob), download: `${S.info?.name ?? "model"}-${S.task?.name ?? "task"}.hunch` }) as HTMLAnchorElement;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+// ---------------------------------------------------------------------------------------------
+// rendering: answers
+// ---------------------------------------------------------------------------------------------
+const HL = ["var(--hl-1)", "var(--hl-2)", "var(--hl-3)", "var(--hl-4)", "var(--hl-5)", "var(--hl-6)"];
+
+function verdict(name: string, a: Answer): HTMLElement | null {
+  const exp = S.expected?.[name];
+  if (exp === undefined || exp === null) return null;
+  let ok: boolean | undefined;
+  if (a.type === "noul" && typeof exp === "boolean") ok = a.noul >= 0.5 === exp;
+  if (a.type === "choice" && typeof exp === "string") ok = a.choice === exp;
+  if (a.type === "score" && typeof exp === "number") ok = Math.round(a.score) === exp;
+  if (a.type === "spans" && Array.isArray(exp)) {
+    const want = new Set((exp as { label: string; start?: number; end?: number; text?: string }[]).map((s) => `${s.label}:${s.text ?? `${s.start}-${s.end}`}`));
+    const got = a.spans.map((s) => [`${s.label}:${s.text}`, `${s.label}:${s.start}-${s.end}`]);
+    const hits = got.filter((g) => g.some((k) => want.has(k))).length;
+    return h("span", { class: `verdict ${hits === want.size && got.length === want.size ? "ok" : "no"}` }, `${hits} of ${want.size} expected spans`);
+  }
+  if (ok === undefined) return null;
+  const label = a.type === "noul" ? String(exp) : a.type === "score" ? `level ${exp}` : String(exp);
+  return h("span", { class: `verdict ${ok ? "ok" : "no"}` }, ok ? `matches label (${label})` : `label is ${label}`);
+}
+
+const WARN_TEXT: Record<string, string> = { ZERO_SHOT_FALLBACK: "zero-shot fallback", NO_SPAN_HEAD: "this tier has no zero-shot span head: train to extract" };
+
+function renderAnswer(name: string, q: Questions[string], a: Answer, warn?: string): HTMLElement {
+  const head = h("header", {}, h("b", {}, name), h("span", {}, q.instructions), warn && h("span", { class: "warn" }, WARN_TEXT[warn] ?? warn), verdict(name, a));
+  let body: HTMLElement;
+  if (a.type === "noul") {
+    const crit = (q as { criteria?: { true?: string; false?: string } }).criteria;
+    body = h(
+      "div",
+      {},
+      h("div", { class: "meter", role: "img", "aria-label": `${pct(a.noul)} yes` }, h("i", { style: { width: pct(a.noul) } }), h("span", { class: "mid" })),
+      h("div", { class: "meter-labels" }, h("span", {}, crit?.false ? `no: ${crit.false}` : "no"), h("strong", {}, `${pct(a.noul)} yes`)),
+    );
+  } else if (a.type === "choice") {
+    const entries = Object.entries(a.probabilities).sort((x, y) => y[1] - x[1]);
+    body = h(
+      "div",
+      { class: "opts" },
+      entries.map(([k, p]) => [
+        h("span", { class: `lbl ${k === a.choice ? "best" : ""}` }, k),
+        h("span", { class: "track" }, h("i", { class: k === a.choice ? "best" : "", style: { width: pct(p) } })),
+        h("span", { class: "num" }, pct(p)),
+      ]),
+    );
+  } else if (a.type === "score") {
+    const levels = Object.keys(a.legend);
+    const cols = `repeat(${levels.length}, 1fr)`;
+    const best = Math.round(a.score);
+    body = h(
+      "div",
+      { class: "scale" },
+      h("div", { class: "steps", style: { gridTemplateColumns: cols } }, levels.map((k) => h("div", { class: "step" }, h("i", { style: { height: pct(a.probabilities[k] ?? 0) } })))),
+      h("div", { class: "names", style: { gridTemplateColumns: cols } }, levels.map((k, i) => h("span", { class: i === best ? "on" : "" }, `${k}. ${a.legend[k]}`))),
+      h("div", { class: "muted" }, `score ${a.score.toFixed(2)} of ${levels.length - 1}, confidence ${pct(a.confidence)}`),
+    );
+  } else {
+    body = renderSpans(q as { criteria: Record<string, string> }, a.spans);
+  }
+  return h("section", { class: "answer" }, head, body);
+}
+
+function renderSpans(q: { criteria: Record<string, string> }, spans: Span[]): HTMLElement {
+  const labels = Object.keys(q.criteria);
+  const color = (l: string) => HL[labels.indexOf(l) % HL.length];
+  const state = parseInput();
+  const groups = new Map<string | undefined, Span[]>();
+  for (const s of spans) groups.set(s.path, [...(groups.get(s.path) ?? []), s]);
+  const blocks: HTMLElement[] = [];
+  const mark = (text: string, ss: Span[]) => {
+    const out: Child[] = [];
+    let at = 0;
+    for (const s of [...ss].sort((a, b) => a.start - b.start)) {
+      out.push(text.slice(at, s.start));
+      out.push(h("mark", { style: { background: color(s.label) }, title: `${s.label} ${pct(s.probability)}` }, text.slice(s.start, s.end), h("sub", {}, s.label)));
+      at = s.end;
+    }
+    out.push(text.slice(at));
+    return h("div", { class: "marked" }, out);
+  };
+  if (typeof state === "string") blocks.push(mark(state, spans));
+  else {
+    for (const [path, ss] of groups) {
+      const v = path?.split(/\.|\[|\]/).filter(Boolean).reduce<any>((o, k) => o?.[k], state);
+      if (typeof v === "string") blocks.push(h("div", {}, mark(v, ss), h("div", { class: "path" }, path)));
+    }
+  }
+  if (!spans.length) blocks.push(h("div", { class: "muted" }, "No spans above the threshold."));
+  return h("div", {}, blocks, h("div", { class: "legend" }, labels.map((l) => h("span", { style: { "--c": color(l) } as never }, l))));
+}
+
+// ---------------------------------------------------------------------------------------------
+// rendering: training
+// ---------------------------------------------------------------------------------------------
+function sparkline(points: Progress[]): SVGElement {
+  const svg = document.createElementNS(svgNS, "svg");
+  svg.setAttribute("viewBox", "0 0 200 64");
+  svg.setAttribute("preserveAspectRatio", "none");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", "training loss per epoch");
+  if (points.length) {
+    const total = points[0].epochs;
+    const ys = points.map((p) => Math.log10(Math.max(p.loss, 1e-5)));
+    const max = Math.max(...ys);
+    const min = Math.min(...ys, max - 1);
+    const d = points.map((p, i) => `${i ? "L" : "M"}${((p.epoch - 1) / Math.max(1, total - 1)) * 196 + 2},${60 - ((ys[i] - min) / (max - min || 1)) * 56}`).join(" ");
+    const path = document.createElementNS(svgNS, "path");
+    path.setAttribute("d", d);
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "#2c46f0");
+    path.setAttribute("stroke-width", "2");
+    path.setAttribute("vector-effect", "non-scaling-stroke");
+    svg.append(path);
+  }
+  return svg;
+}
+
+function renderCurves() {
+  const el = document.getElementById("curves");
+  if (!el) return;
+  const [done, total] = S.encoding;
+  const enc = total && S.training && !Object.keys(S.curves).length
+    ? [h("div", { class: "curve" }, h("b", {}, "Encoding examples"), h("span", { class: "muted" }, `${done} of ${total}`), h("div", { class: "bar", style: { width: "100%", marginTop: "18px" } }, h("i", { style: { width: pct(done / total) } })))]
+    : [];
+  el.replaceChildren(
+    ...enc,
+    ...Object.entries(S.curves).map(([q, pts]) => {
+      const last = pts[pts.length - 1];
+      return h("div", { class: "curve" }, h("b", {}, q), h("span", { class: "muted" }, `epoch ${last.epoch}/${last.epochs}, loss ${last.loss.toFixed(4)}`), sparkline(pts));
+    }),
+  );
+}
+
+function headline(m: Metrics | undefined): [string, number | undefined] {
+  if (!m) return ["", undefined];
+  if (m.f1 !== undefined) return ["span F1", m.f1];
+  return ["accuracy", m.accuracy];
+}
+
+function renderReport(r: TrainReport): HTMLElement {
+  const rows = Object.keys(r.metrics).map((q) => {
+    const [name, after] = headline(r.metrics[q]);
+    const before = headline(r.zero_shot[q])[1];
+    const delta = after !== undefined && before !== undefined ? after - before : undefined;
+    const m = r.metrics[q];
+    return h(
+      "tr",
+      {},
+      h("td", { class: "q" }, q),
+      h("td", {}, name),
+      h("td", {}, before === undefined ? "n/a" : fmt(before)),
+      h("td", {}, fmt(after)),
+      h("td", {}, delta === undefined ? "" : h("span", { class: `delta ${delta >= 0 ? "up" : "down"}` }, `${delta >= 0 ? "+" : ""}${delta.toFixed(2)}`)),
+      h("td", {}, m.ece !== undefined ? fmt(m.ece, 3) : m.precision !== undefined ? `P ${fmt(m.precision)} / R ${fmt(m.recall)}` : ""),
+    );
+  });
+  const confs = Object.entries(r.metrics)
+    .filter(([, m]) => m.confusion && m.classes)
+    .map(([q, m]) => {
+      const k = m.classes!.length;
+      const max = Math.max(1, ...m.confusion!.flat());
+      const cells: Child[] = [h("div", { class: "h" }, "")];
+      m.classes!.forEach((c) => cells.push(h("div", { class: "hc" }, c)));
+      m.confusion!.forEach((row, i) => {
+        cells.push(h("div", { class: "h" }, m.classes![i]));
+        row.forEach((v, j) => {
+          const a = v / max;
+          cells.push(h("div", { style: { background: i === j ? `rgba(44,70,240,${0.1 + a * 0.9})` : v ? `rgba(192,54,44,${0.15 + a * 0.7})` : "#f1f3f7", color: a > 0.55 ? "#fff" : "#18243a" }, title: `true ${m.classes![i]}, predicted ${m.classes![j]}` }, v || ""));
+        });
+      });
+      return h("div", {}, h("h4", {}, `${q}: true (rows) vs predicted`), h("div", { class: "cm", style: { gridTemplateColumns: `auto repeat(${k}, 34px)` } }, cells));
+    });
+  return h(
+    "div",
+    { class: "pane", style: { marginTop: "18px" } },
+    h("h3", {}, `Validation on ${r.validation_examples} held-out examples (trained on ${r.train_examples})`),
+    h("table", { class: "metrics" }, h("tr", {}, ["question", "metric", "zero-shot", "trained", "change", "calibration / detail"].map((t) => h("th", {}, t))), rows),
+    confs.length ? h("div", { class: "confs" }, confs) : null,
+    h("p", { class: "muted" }, "Zero-shot spans need the generic span head; tiers without one show n/a. ECE is expected calibration error: lower means probabilities you can trust as thresholds."),
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// rendering: page
+// ---------------------------------------------------------------------------------------------
+function renderStatus() {
+  const s = document.getElementById("status");
+  if (!s) return;
+  s.replaceChildren(h("span", {}, S.status), ...(S.loading ? [h("span", { class: "bar" }, h("i", { style: { width: pct(S.progress) } }))] : []));
+}
+
+function tabTry(): HTMLElement {
+  const q = S.task!.questions;
+  const res = S.response;
+  const qWarn = new Map((res?.warnings ?? []).filter((w) => w.question).map((w) => [w.question!, w.code]));
+  return h(
+    "div",
+    { class: "split" },
+    h(
+      "div",
+      { class: "pane" },
+      h("label", { class: "field", for: "state" }, "State: plain text, or JSON for structured input"),
+      h("textarea", { id: "state", rows: 12, class: S.input.trim().startsWith("{") ? "code" : "", oninput: (e: Event) => (S.input = (e.target as HTMLTextAreaElement).value), onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { S.expected = undefined; ask(); } } }, S.input),
+      h(
+        "div",
+        { class: "row" },
+        h("button", { class: "btn", disabled: !S.info, onclick: () => { S.expected = undefined; ask(); } }, "Ask"),
+        h("button", { class: "btn ghost", disabled: !S.rows.length, onclick: () => { pickExample(); ask(); } }, "Random example"),
+        S.report && h("label", { class: "muted" }, h("input", { type: "checkbox", checked: S.useTuned, onchange: (e: Event) => { S.useTuned = (e.target as HTMLInputElement).checked; ask(); } }), " use trained heads"),
+      ),
+      h("p", { class: "muted" }, "Cmd/Ctrl + Enter asks. Examples from the dataset show whether each answer matches its label."),
+    ),
+    h(
+      "div",
+      { class: "pane" },
+      h("div", { class: "row", style: { marginTop: 0, marginBottom: "12px" } }, h("h3", { style: { margin: 0 } }, "Answers"), res && h("span", { class: `which ${S.askTuned ? "trained" : ""}` }, S.askTuned ? "trained heads" : "zero-shot"), res && h("span", { class: "muted" }, `${S.askMs.toFixed(0)} ms, ${res.usage.input_tokens} tokens`)),
+      res
+        ? h("div", {}, Object.entries(res.answers).map(([k, a]) => renderAnswer(k, q[k], a, qWarn.get(k))), h("details", { class: "raw" }, h("summary", {}, "Raw response (Jev-compatible JSON)"), h("pre", {}, JSON.stringify(res, null, 2))))
+        : h("div", { class: "empty" }, S.info ? "Ask to see answers." : "Load a model to start."),
+    ),
+  );
+}
+
+function num(key: keyof typeof S.opts, label: string, step: number) {
+  return h("label", {}, label, h("input", { type: "number", step, min: 0, value: S.opts[key], onchange: (e: Event) => (S.opts[key] = Number((e.target as HTMLInputElement).value)) }));
+}
+
+function tabTrain(): HTMLElement {
+  return h(
+    "div",
+    {},
+    h(
+      "div",
+      { class: "pane" },
+      h("h3", {}, `Train heads on ${Math.min(S.rows.length, S.opts.rows || S.rows.length)} of ${S.rows.length} labeled examples`),
+      h("p", { class: "muted", style: { marginTop: "-6px" } }, "The encoder stays frozen and runs once per example; small heads train on top. Everything runs in this tab on one CPU thread, nothing is uploaded. Larger tiers and more rows take longer: nano trains 300 rows in about half a minute."),
+      h("div", { class: "settings" }, num("rows", "Rows to use", 50), num("epochs", "Epochs", 1), num("spanEpochs", "Span epochs", 1), num("lr", "Learning rate", 0.001), num("validation", "Held out", 0.05), h("button", { class: "btn", disabled: !S.info || S.training, onclick: train }, S.training ? "Training…" : "Train"), S.report && h("button", { class: "btn ghost", onclick: download }, "Download .hunch")),
+      h("div", { id: "curves", class: "curves" }),
+    ),
+    S.report ? renderReport(S.report) : null,
+  );
+}
+
+function tabData(): HTMLElement {
+  const t = S.task!;
+  let qText = JSON.stringify(t.questions, null, 2);
+  let rowsText = S.rows.map((r) => JSON.stringify(r)).join("\n");
+  const err = h("div", { class: "error" });
+  const apply = () => {
+    try {
+      const qs = JSON.parse(qText);
+      const rows = rowsText.trim() ? rowsText.trim().split("\n").map((l, i) => {
+        try {
+          return JSON.parse(l);
+        } catch {
+          throw new Error(`row ${i + 1} is not valid JSON`);
+        }
+      }) : [];
+      t.questions = qs;
+      S.rows = rows;
+      S.report = undefined;
+      S.response = undefined;
+      call({ type: "reset" });
+      err.textContent = "";
+      S.tab = "try";
+      pickExample(0);
+      render();
+      ask();
+    } catch (e) {
+      err.textContent = (e as Error).message;
+    }
+  };
+  const preview = S.rows.slice(0, 40).map((r) =>
+    h("tr", {}, h("td", { class: "state" }, typeof r.state === "string" ? r.state : h("code", {}, JSON.stringify(r.state))), h("td", {}, h("code", {}, JSON.stringify(r.answers)))),
+  );
+  return h(
+    "div",
+    {},
+    h(
+      "div",
+      { class: "split" },
+      h("div", { class: "pane" }, h("label", { class: "field" }, "Questions (Jev format: noul, choice, score, spans)"), h("textarea", { class: "code", rows: 18, oninput: (e: Event) => (qText = (e.target as HTMLTextAreaElement).value) }, qText)),
+      h("div", { class: "pane" }, h("label", { class: "field" }, "Labeled rows, one JSON object per line: {\"state\": ..., \"answers\": {...}}"), h("textarea", { class: "code", rows: 18, oninput: (e: Event) => (rowsText = (e.target as HTMLTextAreaElement).value) }, rowsText)),
+    ),
+    h("div", { class: "row" }, h("button", { class: "btn", onclick: apply }, "Use these questions and rows"), h("span", { class: "muted" }, "Spans can be {label, start, end} with JS string offsets, or {label, text}.")),
+    err,
+    h("div", { class: "pane", style: { marginTop: "18px" } }, h("h3", {}, `First ${preview.length} of ${S.rows.length} rows`), h("table", { class: "data" }, h("tr", {}, h("th", {}, "state"), h("th", {}, "answers")), preview)),
+  );
+}
+
+function render() {
+  const dsList: DatasetEntry[] = [...S.datasets, { name: "custom", title: CUSTOM.title, description: CUSTOM.description, examples: 0 }];
+  const tiers = S.models.map((m) =>
+    h("button", { "aria-pressed": S.tier === m.tier, disabled: S.loading, onclick: () => loadModel(m.tier), title: m.source }, m.tier, h("small", {}, `${(m.bytes / 1e6).toFixed(0)} MB, ${m.layers} layers`)),
+  );
+  const types = (name: string) => {
+    if (name === "custom") return ["choice", "noul", "spans"];
+    if (S.ds === name && S.task) return [...new Set(Object.values(S.task.questions).map((q) => q.type))];
+    return [];
+  };
+  const t = S.task;
+  app.replaceChildren(
+    h(
+      "header",
+      { class: "top" },
+      h("a", { class: "brand", href: "../" }, h("b", {}, "hunch"), h("span", {}, "playground")),
+      h("div", { class: "tiers", role: "group", "aria-label": "Model tier" }, tiers),
+      h("div", { id: "status", class: "status", "aria-live": "polite" }),
+      h("nav", {}, h("a", { href: "../" }, "Docs"), h("a", { href: "https://github.com/kucukkanat/hunch" }, "GitHub")),
+    ),
+    h(
+      "div",
+      { class: "shell" },
+      h(
+        "aside",
+        { class: "rail" },
+        h("h2", {}, "Sample tasks"),
+        dsList.map((d) =>
+          h("button", { class: "ds", "aria-current": S.ds === d.name, onclick: () => selectDataset(d.name) }, h("strong", {}, d.title), h("p", {}, d.description), h("div", { class: "chips" }, d.examples ? h("span", { class: "chip" }, `${d.examples} rows`) : null, types(d.name).map((x) => h("span", { class: "chip" }, x)))),
+        ),
+      ),
+      h(
+        "main",
+        {},
+        t &&
+          h(
+            "div",
+            {},
+            h("div", { class: "head" }, h("h1", {}, t.title), h("p", {}, t.description)),
+            h("div", { class: "tabs", role: "tablist" }, (["try", "train", "data"] as const).map((k) => h("button", { role: "tab", "aria-selected": S.tab === k, onclick: () => { S.tab = k; render(); } }, { try: "Try it", train: "Train", data: "Questions & data" }[k]))),
+            S.error && h("div", { class: "error", style: { marginBottom: "12px" } }, S.error),
+            S.tab === "try" ? tabTry() : S.tab === "train" ? tabTrain() : tabData(),
+          ),
+      ),
+    ),
+  );
+  renderStatus();
+  if (S.tab === "train") renderCurves();
+}
+
+boot();

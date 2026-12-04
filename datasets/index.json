@@ -1,0 +1,26 @@
+[
+  {
+    "name": "ticket-triage",
+    "title": "Support ticket triage",
+    "description": "Route support tickets: is it urgent, which team owns it, and how severe is it. Object state; noul + choice + score.",
+    "examples": 640
+  },
+  {
+    "name": "moderation",
+    "title": "Comment moderation",
+    "description": "Moderate blog comments: publishable or not, why, and how toxic. String state; noul + choice + score.",
+    "examples": 600
+  },
+  {
+    "name": "invoice-entities",
+    "title": "Invoice entity extraction",
+    "description": "Pull vendor, customer, invoice number, date and amount out of invoice emails and receipts, and classify the currency. String state; spans + choice.",
+    "examples": 520
+  },
+  {
+    "name": "smart-home",
+    "title": "Smart-home commands",
+    "description": "Understand voice commands: the intent, the slots (device, room, value, time) and whether to ask for confirmation. String state; choice + spans + noul.",
+    "examples": 640
+  }
+]

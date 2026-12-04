@@ -1,0 +1,35 @@
+{
+  "name": "ticket-triage",
+  "title": "Support ticket triage",
+  "description": "Route support tickets: is it urgent, which team owns it, and how severe is it. Object state; noul + choice + score.",
+  "questions": {
+    "urgent": {
+      "type": "noul",
+      "instructions": "Does this ticket need a response within the hour?",
+      "criteria": {
+        "true": "The customer is blocked, losing money, or a production system is down",
+        "false": "A question, feedback or minor issue that can wait"
+      }
+    },
+    "team": {
+      "type": "choice",
+      "instructions": "Which team owns this ticket?",
+      "criteria": {
+        "payments": "Charges, refunds, invoices, cards and subscriptions",
+        "shipping": "Deliveries, parcels, tracking and addresses",
+        "account": "Login, passwords, profile and account settings",
+        "technical": "Bugs, crashes, errors, outages and the API"
+      }
+    },
+    "severity": {
+      "type": "score",
+      "instructions": "How severe is the impact on the customer?",
+      "criteria": [
+        "Cosmetic issue or a question",
+        "Degraded experience with a workaround",
+        "Customer is blocked",
+        "Outage or data loss"
+      ]
+    }
+  }
+}

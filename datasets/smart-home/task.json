@@ -1,0 +1,38 @@
+{
+  "name": "smart-home",
+  "title": "Smart-home commands",
+  "description": "Understand voice commands: the intent, the slots (device, room, value, time) and whether to ask for confirmation. String state; choice + spans + noul.",
+  "questions": {
+    "intent": {
+      "type": "choice",
+      "instructions": "What does the user want to do?",
+      "criteria": {
+        "turn_on": "Switch a device or light on",
+        "turn_off": "Switch a device or light off",
+        "set_temperature": "Change the thermostat temperature",
+        "set_brightness": "Dim or brighten lights",
+        "play_music": "Play music or a playlist",
+        "lock_control": "Lock or unlock a door",
+        "query_status": "Ask about the state of a device or room"
+      }
+    },
+    "slots": {
+      "type": "spans",
+      "instructions": "Extract the command slots",
+      "criteria": {
+        "device": "The device, appliance, light or door",
+        "room": "The room or area of the house",
+        "value": "Target value: temperature, brightness level or music",
+        "time": "When the command should happen"
+      }
+    },
+    "needs_confirmation": {
+      "type": "noul",
+      "instructions": "Should the assistant ask for confirmation before acting?",
+      "criteria": {
+        "true": "The action is security-sensitive, like unlocking a door",
+        "false": "A routine, safe action"
+      }
+    }
+  }
+}

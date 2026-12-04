@@ -1,0 +1,85 @@
+name: Build and deploy docs + playground
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen-cli@0.2.130
+      - uses: oven-sh/setup-bun@v2
+      - name: Install wasm-opt
+        run: npm install -g binaryen
+
+      - name: Rust tests
+        run: cargo test --workspace
+
+      - name: Build CLI
+        run: cargo build --release -p hunch-cli
+
+      - name: Build WASM core
+        run: bash scripts/build-wasm.sh
+
+      - name: Cache encoder checkpoints
+        uses: actions/cache@v4
+        with:
+          path: .cache/hf
+          key: hf-${{ hashFiles('scripts/build-models.ts') }}
+
+      - name: Build model tiers
+        run: bun scripts/build-models.ts playground/public/models
+
+      - name: SDK tests
+        working-directory: packages/hunch
+        env:
+          HUNCH_TEST_MODEL: ${{ github.workspace }}/playground/public/models/hunch-nano.hunch
+        run: bun install && bun test
+
+      - name: Build playground
+        working-directory: playground
+        run: bun install && bun run build
+
+      - name: Build docs
+        working-directory: docs
+        run: bun install && bun run build
+
+      - name: Assemble site
+        run: |
+          mkdir _site
+          cp -r docs/.vitepress/dist/. _site/
+          cp -r playground/dist _site/playground
+          du -sh _site _site/playground/models/*
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

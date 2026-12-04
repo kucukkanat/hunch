@@ -1,0 +1,35 @@
+{
+  "name": "moderation",
+  "title": "Comment moderation",
+  "description": "Moderate blog comments: publishable or not, why, and how toxic. String state; noul + choice + score.",
+  "questions": {
+    "allowed": {
+      "type": "noul",
+      "instructions": "Can this comment be published?",
+      "criteria": {
+        "true": "A normal on-topic or harmless comment",
+        "false": "Spam, an insult, or a comment that exposes personal contact details"
+      }
+    },
+    "category": {
+      "type": "choice",
+      "instructions": "What kind of comment is this?",
+      "criteria": {
+        "ok": "A constructive comment about the article",
+        "spam": "Advertising, scams or links to unrelated sites",
+        "insult": "Insults or attacks the author or other people",
+        "off_topic": "Harmless chatter unrelated to the article",
+        "personal_info": "Shares a phone number, email address or home address"
+      }
+    },
+    "toxicity": {
+      "type": "score",
+      "instructions": "How toxic is the comment?",
+      "criteria": [
+        "Not toxic",
+        "Mildly rude",
+        "Strongly insulting"
+      ]
+    }
+  }
+}
