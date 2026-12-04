@@ -3287,6 +3287,7 @@ name = "hunch-core"
 version = "0.1.0"
 dependencies = [
  "burn",
+ "getrandom 0.3.4",
  "half",
  "hunch-derive",
  "safetensors 0.8.0",

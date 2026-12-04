@@ -1,10 +1,13 @@
 # HTTP server
 
+The server binds to **127.0.0.1 only**, has no authentication and serves one model. Start it in one terminal (with the [CLI installed](../guide/install#_3-the-cli-optional)):
+
+<!-- docs-test: skip starts a long-running server -->
 ```sh
-hunch serve triage.hunch --port 8787
+hunch serve hunch-small --port 8787
 ```
 
-The server binds to **127.0.0.1 only**, has no authentication and serves one model. Responses below are real, from a small-tier model trained on the ticket-triage sample.
+Every example below is complete while that server runs. Outputs are real, from `hunch-small`.
 
 | route | compatible with |
 |---|---|
@@ -18,7 +21,7 @@ The server binds to **127.0.0.1 only**, has no authentication and serves one mod
 ## `POST /v1/decisions`
 
 ```sh
-curl -s localhost:8787/v1/decisions -H 'content-type: application/json' -d '{
+curl -s http://127.0.0.1:8787/v1/decisions -H 'content-type: application/json' -d '{
   "state": { "subject": "Parcel lost", "body": "Tracking says delivered but nothing is here" },
   "questions": {
     "team": { "type": "choice", "instructions": "Which team owns this ticket?",
@@ -29,32 +32,51 @@ curl -s localhost:8787/v1/decisions -H 'content-type: application/json' -d '{
 ```
 ```json
 {
-  "id": "dec-9bf12e32b95c0001",
+  "id": "dec-…",
   "model": "hunch-small",
   "provider": "hunch",
   "answers": {
     "team": { "type": "choice", "choice": "shipping",
-              "probabilities": { "payments": 0.0, "shipping": 1.0, "account": 0.0, "technical": 0.0 }, "confidence": 1.0 }
+              "probabilities": { "payments": 0.0022, "shipping": 0.9949, "account": 0.0012, "technical": 0.0017 }, "confidence": 0.9898 }
   },
   "usage": { "input_tokens": 15, "output_tokens": 0, "cost": 0.0 }
 }
 ```
 
-Hunch extensions in the request: `strict` (error instead of `ZERO_SHOT_FALLBACK`) and `task` (only use heads from that trained task).
-
-```sh
-curl -s localhost:8787/v1/decisions -H 'content-type: application/json' \
-  -d '{"task": "ticket-triage", "strict": true, "state": "My card was declined", "questions": { ... }}'
-```
-
-From TypeScript, without the SDK:
+The same call from TypeScript with plain `fetch` (no SDK):
 
 ```ts
 const res = await fetch("http://127.0.0.1:8787/v1/decisions", {
   method: "POST",
   headers: { "content-type": "application/json" },
-  body: JSON.stringify({ state, questions }),
-}).then((r) => r.json());
+  body: JSON.stringify({
+    state: "The app crashes every time I open the settings page",
+    questions: {
+      team: {
+        type: "choice",
+        instructions: "Which team owns this ticket?",
+        criteria: { payments: "Charges and refunds", shipping: "Parcels and delivery", technical: "Bugs, crashes and errors" },
+      },
+      urgent: { type: "noul", instructions: "Does this need a reply within the hour?" },
+    },
+  }),
+});
+const decision = await res.json();
+console.log(decision.answers.team.choice, decision.answers.urgent.noul);
+```
+
+Hunch extensions in the request: `strict` (error instead of a `ZERO_SHOT_FALLBACK` warning) and `task` (only use heads from that trained task). An untrained base model has no tasks, so `strict` never triggers there, while pinning an unknown task is an error:
+
+```sh
+curl -s http://127.0.0.1:8787/v1/decisions -H 'content-type: application/json' -d '{
+  "task": "triage", "strict": true,
+  "state": "My card was declined",
+  "questions": { "team": { "type": "choice", "instructions": "Which team?",
+                           "criteria": { "payments": "Charges", "shipping": "Parcels" } } }
+}'
+```
+```json
+{ "error": { "code": "INVALID_REQUEST", "message": "invalid request: unknown task `triage`", "type": "INVALID_REQUEST" } }
 ```
 
 ## `POST /api/alpha/decisions`
@@ -62,20 +84,20 @@ const res = await fetch("http://127.0.0.1:8787/v1/decisions", {
 The same handler under OpenRouter's path, so code written against Jev on OpenRouter only needs a new base URL. The `model` field is echoed back.
 
 ```sh
-curl -s localhost:8787/api/alpha/decisions -H 'content-type: application/json' -d '{
+curl -s http://127.0.0.1:8787/api/alpha/decisions -H 'content-type: application/json' -d '{
   "model": "typesafe/jev-1.13",
   "state": "The app crashes on startup",
-  "questions": { "bug": { "type": "noul", "instructions": "Is this a bug report?" } }
+  "questions": { "bug": { "type": "noul", "instructions": "Is this a bug report?",
+                          "criteria": { "true": "Describes a crash, error or broken feature", "false": "Something else" } } }
 }'
 ```
 ```json
 {
-  "id": "dec-9ef12e32be750002",
+  "id": "dec-…",
   "model": "typesafe/jev-1.13",
   "provider": "hunch",
-  "answers": { "bug": { "type": "noul", "noul": 0.6359 } },
-  "usage": { "input_tokens": 7, "output_tokens": 0, "cost": 0.0 },
-  "warnings": [{ "code": "ZERO_SHOT_FALLBACK", "question": "bug", "message": "`bug` is not part of a trained task; answered zero-shot" }]
+  "answers": { "bug": { "type": "noul", "noul": 0.9999 } },
+  "usage": { "input_tokens": 7, "output_tokens": 0, "cost": 0.0 }
 }
 ```
 
@@ -91,7 +113,7 @@ For tools built on OpenAI structured outputs. The JSON Schema becomes questions,
 | `array` of `{ label (enum), text }` | spans |
 
 ```sh
-curl -s localhost:8787/v1/chat/completions -H 'content-type: application/json' -d '{
+curl -s http://127.0.0.1:8787/v1/chat/completions -H 'content-type: application/json' -d '{
   "model": "hunch",
   "messages": [{ "role": "user", "content": "The whole website shows error 500 for our team" }],
   "response_format": { "type": "json_schema", "json_schema": { "name": "triage", "schema": {
@@ -103,39 +125,52 @@ curl -s localhost:8787/v1/chat/completions -H 'content-type: application/json' -
                     "description": "How severe is the impact on the customer?\n0 = Cosmetic issue or a question\n1 = Degraded experience with a workaround\n2 = Customer is blocked\n3 = Outage or data loss" }
     }
   } } }
-}'
+}' | jq '{content: .choices[0].message.content, usage}'
 ```
 ```json
 {
-  "id": "chatcmpl-dec-9df12e32bcc20003",
-  "object": "chat.completion",
-  "created": 1796373353,
-  "model": "hunch",
-  "choices": [{
-    "index": 0,
-    "message": { "role": "assistant", "content": "{\"team\":\"technical\",\"severity\":1}" },
-    "finish_reason": "stop"
-  }],
-  "usage": { "prompt_tokens": 11, "completion_tokens": 0, "total_tokens": 11 },
-  "hunch": { "…": "the full decision response, with probabilities" }
+  "content": "{\"team\":\"technical\",\"severity\":3}",
+  "usage": { "prompt_tokens": 11, "completion_tokens": 0, "total_tokens": 11 }
 }
 ```
 
-With the OpenAI SDK:
+The full decision, with probabilities, is in the response's `hunch` field.
+
+With the official OpenAI SDK (`bun add openai`):
 
 ```ts
 import OpenAI from "openai";
+
 const client = new OpenAI({ baseURL: "http://127.0.0.1:8787/v1", apiKey: "unused" });
+
+const schema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["team", "urgent"],
+  properties: {
+    team: {
+      type: "string",
+      enum: ["payments", "shipping", "technical"],
+      description: "Which team owns this ticket?\n- payments: Charges and refunds\n- shipping: Parcels and delivery\n- technical: Bugs and outages",
+    },
+    urgent: { type: "boolean", description: "Does this need a reply within the hour?" },
+  },
+};
+
 const r = await client.chat.completions.create({
   model: "hunch",
-  messages: [{ role: "user", content: ticketText }],
+  messages: [{ role: "user", content: "Checkout throws an error and nobody can pay" }],
   response_format: { type: "json_schema", json_schema: { name: "triage", schema } },
 });
-JSON.parse(r.choices[0].message.content!); // { team: "technical", severity: 1 }
+console.log(JSON.parse(r.choices[0].message.content!));
 ```
 
 Requests without a schema are rejected:
 
+```sh
+curl -s http://127.0.0.1:8787/v1/chat/completions -H 'content-type: application/json' \
+  -d '{"model": "hunch", "messages": [{"role": "user", "content": "Hello"}]}'
+```
 ```json
 { "error": { "code": "INVALID_REQUEST", "message": "Hunch answers structured questions only: send response_format {type: json_schema, json_schema: {schema}}", "type": "INVALID_REQUEST" } }
 ```
@@ -145,7 +180,7 @@ Requests without a schema are rejected:
 For tools built on Anthropic tool use. The tool named by `tool_choice` (or the first tool) supplies the schema, and the answers come back as a `tool_use` block.
 
 ```sh
-curl -s localhost:8787/v1/messages -H 'content-type: application/json' -d '{
+curl -s http://127.0.0.1:8787/v1/messages -H 'content-type: application/json' -d '{
   "model": "hunch",
   "max_tokens": 256,
   "messages": [{ "role": "user", "content": "I was charged twice for order 4821" }],
@@ -159,44 +194,84 @@ curl -s localhost:8787/v1/messages -H 'content-type: application/json' -d '{
 ```
 ```json
 {
-  "id": "msg_dec-98f12e32b4430004",
+  "id": "msg_dec-…",
   "type": "message",
   "role": "assistant",
   "model": "hunch",
-  "content": [{ "type": "tool_use", "id": "toolu_dec-98f12e32b4430004", "name": "route",
-                "input": { "team": "payments", "urgent": true } }],
+  "content": [{ "type": "tool_use", "id": "toolu_dec-…", "name": "route",
+                "input": { "team": "payments", "urgent": false } }],
   "stop_reason": "tool_use",
   "usage": { "input_tokens": 10, "output_tokens": 0 }
 }
 ```
 
-With the Anthropic SDK:
+With the official Anthropic SDK (`bun add @anthropic-ai/sdk`):
 
 ```ts
 import Anthropic from "@anthropic-ai/sdk";
+
 const client = new Anthropic({ baseURL: "http://127.0.0.1:8787", apiKey: "unused" });
-const msg = await client.messages.create({ model: "hunch", max_tokens: 256, messages, tools, tool_choice: { type: "tool", name: "route" } });
-const input = msg.content.find((b) => b.type === "tool_use")!.input; // { team: "payments", urgent: true }
+
+const msg = await client.messages.create({
+  model: "hunch",
+  max_tokens: 256,
+  messages: [{ role: "user", content: "The courier left my parcel at the wrong house" }],
+  tools: [{
+    name: "route",
+    input_schema: {
+      type: "object",
+      properties: {
+        team: {
+          type: "string",
+          enum: ["payments", "shipping"],
+          description: "Which team owns it?\n- payments: Charges and refunds\n- shipping: Parcels and delivery",
+        },
+      },
+    },
+  }],
+  tool_choice: { type: "tool", name: "route" },
+});
+
+const block = msg.content.find((b) => b.type === "tool_use");
+console.log(block?.type === "tool_use" ? block.input : msg.content);
 ```
 
 ## Hunch as a teacher
 
-Because these routes accept exactly what Hunch's teachers send, one Hunch can label data for another, for example a trained base-tier model labeling rows for a nano model you ship to the browser:
+These routes accept exactly what Hunch's teachers send, so one Hunch can label data for another: for example a big trained model labeling rows for a nano model you ship to the browser. This script starts its own teacher server on port 8788, distills, trains, and shuts the server down:
 
 ```sh
-hunch serve big-triage.hunch --port 8787 &
+cat > task.json <<'JSON'
+{ "name": "triage", "questions": {
+  "team": { "type": "choice", "instructions": "Which team owns this ticket?",
+            "criteria": { "payments": "Charges, refunds and invoices", "shipping": "Parcels, tracking and delivery" } } } }
+JSON
+printf '%s\n' '"Card declined twice"' '"Refund still missing"' '"Parcel never arrived"' '"Box arrived crushed"' > states.jsonl
+
+hunch serve hunch-small --port 8788 2>/dev/null &
+teacher=$!
+trap 'kill $teacher' EXIT
+sleep 2
+
 hunch distill --task task.json --unlabeled states.jsonl --teacher openai \
-  --base-url http://localhost:8787/v1 --model hunch --samples 3 -o labeled.jsonl
-hunch train models/hunch-nano.hunch --task task.json --data labeled.jsonl -o nano-triage.hunch
+  --base-url http://127.0.0.1:8788/v1 --model hunch --samples 3 -o labeled.jsonl
+hunch train hunch-nano --task task.json --data labeled.jsonl --validation 0 -o nano-triage.hunch
+hunch inspect nano-triage.hunch | jq -c '.tasks | keys'
+```
+```text
+wrote 4 labeled rows to labeled.jsonl
+["triage"]
 ```
 
-## `GET /v1/models`
+## `GET /v1/models` and `GET /`
 
 ```sh
-curl -s localhost:8787/v1/models
+curl -s http://127.0.0.1:8787/v1/models
+curl -s http://127.0.0.1:8787/ | jq '{name, tier, max_tokens, tasks: (.tasks | keys)}'
 ```
 ```json
 { "object": "list", "data": [{ "id": "hunch-small", "object": "model", "owned_by": "hunch" }] }
+{ "name": "hunch-small", "tier": "small", "max_tokens": 512, "tasks": [] }
 ```
 
 ## Errors
@@ -204,9 +279,10 @@ curl -s localhost:8787/v1/models
 Errors are JSON with a stable code: status 400 for bad requests, 501 for unsupported features.
 
 ```sh
-curl -s localhost:8787/v1/decisions -H 'content-type: application/json' \
-  -d '{"state":"x","questions":{"t":{"type":"score","criteria":["only one"]}}}'
+curl -s -w '\nHTTP %{http_code}\n' http://127.0.0.1:8787/v1/decisions -H 'content-type: application/json' \
+  -d '{"state": "x", "questions": {"t": {"type": "score", "criteria": ["only one"]}}}'
 ```
-```json
-{ "error": { "code": "INVALID_CRITERIA", "message": "invalid criteria for question `t`: score needs at least two levels", "type": "INVALID_CRITERIA" } }
+```text
+{"error":{"code":"INVALID_CRITERIA","message":"invalid criteria for question `t`: score needs at least two levels","type":"INVALID_CRITERIA"}}
+HTTP 400
 ```

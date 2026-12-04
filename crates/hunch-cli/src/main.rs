@@ -166,9 +166,9 @@ fn die(e: impl std::fmt::Display) -> ! {
     std::process::exit(1)
 }
 
+/// Accepts a path or a model name (`hunch-small` -> `$HUNCH_HOME/hunch-small.hunch`).
 pub fn load_model(p: &Path) -> Model {
-    let bytes = std::fs::read(p).unwrap_or_else(|e| die(format!("{}: {e}", p.display())));
-    Model::from_bytes(&bytes).unwrap_or_else(|e| die(e))
+    Model::load(&p.to_string_lossy()).unwrap_or_else(|e| die(e))
 }
 
 pub fn read_task(p: &Path) -> (String, Map<String, Value>) {
@@ -275,7 +275,11 @@ fn main() {
         }
         Cmd::Inspect { model } => {
             let m = load_model(&model);
-            let size = std::fs::metadata(&model).map(|m| m.len()).unwrap_or(0);
+            let size = std::fs::metadata(hunch_core::model::resolve_model_path(
+                &model.to_string_lossy(),
+            ))
+            .map(|m| m.len())
+            .unwrap_or(0);
             let mut info = m.info();
             info["file_bytes"] = json!(size);
             println!("{}", serde_json::to_string_pretty(&info).unwrap());

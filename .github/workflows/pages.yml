@@ -53,7 +53,10 @@ jobs:
         working-directory: packages/hunch
         env:
           HUNCH_TEST_MODEL: ${{ github.workspace }}/playground/public/models/hunch-nano.hunch
-        run: bun install && bun test
+        run: bun install && bun run build && bun test
+
+      - name: Run every docs example
+        run: bun scripts/test-docs.ts
 
       - name: Build playground
         working-directory: playground
@@ -68,6 +71,8 @@ jobs:
           mkdir _site
           cp -r docs/.vitepress/dist/. _site/
           cp -r playground/dist _site/playground
+          (cd packages/hunch && npm pack --pack-destination ../../_site)
+          mv _site/hunch-*.tgz _site/hunch.tgz
           du -sh _site _site/playground/models/*
 
       - uses: actions/upload-pages-artifact@v3

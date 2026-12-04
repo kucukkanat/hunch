@@ -9,28 +9,43 @@ Tiny models that answer typed questions. Ask yes/no (`noul`), pick-one (`choice`
 
 **Docs:** https://kucukkanat.com/hunch/ · **Playground:** https://kucukkanat.com/hunch/playground/
 
+Install the SDK and a model once:
+
+```sh
+bun add https://kucukkanat.com/hunch/hunch.tgz
+mkdir -p ~/.cache/hunch
+curl -fL -o ~/.cache/hunch/hunch-small.hunch https://kucukkanat.com/hunch/playground/models/hunch-small.hunch
+```
+
+Then this runs as-is (`bun example.ts`):
+
 ```ts
 import { hunch, q } from "hunch";
 
 const Triage = hunch.task({
-  urgent: q.noul("Does this need a reply within the hour?", { true: "Customer is blocked", false: "Can wait" }),
+  urgent: q.noul("Does this need a reply within the hour?", { true: "The customer is blocked", false: "Can wait" }),
   team: q.choice("Which team owns it?", { payments: "Charges and refunds", shipping: "Parcels and delivery" }),
-  severity: q.score("How severe?", ["cosmetic", "degraded", "blocked", "outage"]),
-  people: q.spans("Extract people", { person: "A person's name" }),
-});
+  severity: q.score("How severe is it?", ["cosmetic", "degraded", "blocked", "outage"]),
+}, "triage");
 
 const model = await hunch.load("hunch-small");
 const a = await Triage.ask(model, { subject: "Charged twice", body: "Ana here, my card was charged twice" });
-a.team.choice; // "payments" | "shipping"
+console.log(a.team.choice, a.urgent.noul, a.severity.score);
 
+// train on labeled rows, here 300 from the ticket-triage sample
+const url = "https://kucukkanat.com/hunch/playground/datasets/ticket-triage/data.jsonl";
+const rows = (await (await fetch(url)).text()).trim().split("\n").map((l) => JSON.parse(l)).slice(0, 300);
 const tuned = await hunch.train({ base: model, task: Triage, data: rows });
+console.log(tuned.report.metrics.team.accuracy);
 await tuned.save("triage.hunch");
 ```
 
 ```sh
-hunch train models/hunch-small.hunch --task task.json --data rows.jsonl -o triage.hunch
+cargo install --git https://github.com/kucukkanat/hunch hunch-cli
 hunch serve triage.hunch   # http://127.0.0.1:8787/v1/decisions, /v1/chat/completions, /v1/messages
 ```
+
+Every code block in the docs is a complete program, and CI runs them all (`bun scripts/test-docs.ts`).
 
 ## Repository
 

@@ -17,22 +17,59 @@ Bundles keep quantized weights on disk and dequantize to f32 when loading, so me
 
 ## Building the tiers
 
+From a clone of the repository (needs Rust, `wasm-bindgen-cli` 0.2.130 and Bun):
+
+<!-- docs-test: skip builds the whole project from source -->
 ```sh
+git clone https://github.com/kucukkanat/hunch && cd hunch
 cargo build --release -p hunch-cli
-bun scripts/build-models.ts models            # downloads encoders once into .cache/hf
+bun scripts/build-models.ts models   # downloads the three encoders once into .cache/hf
+ls -lh models
 ```
 
-Under the hood that is `hunch convert` plus the generic heads in `assets/heads/`:
+Under the hood that is `hunch convert` plus the generic heads in `assets/heads/`. Converting one tier by hand:
 
 ```sh
-hunch convert --hf path/to/bge-small-en-v1.5 --pooling cls --quant int8 \
-  --name hunch-small --tier small --heads assets/heads/hunch-small.heads -o hunch-small.hunch
+base=https://huggingface.co/TaylorAI/bge-micro-v2/resolve/main
+mkdir -p bge-micro-v2
+for f in config.json vocab.txt model.safetensors; do curl -fsSL -o bge-micro-v2/$f $base/$f; done
+curl -fsSL -o nano.heads https://github.com/kucukkanat/hunch/raw/main/assets/heads/hunch-nano.heads
+
+hunch convert --hf bge-micro-v2 --pooling mean --quant int4 \
+  --name my-nano --tier nano --source TaylorAI/bge-micro-v2 --license MIT \
+  --heads nano.heads -o my-nano.hunch
+hunch inspect my-nano.hunch
 ```
 
-Any BERT-architecture checkpoint with `model.safetensors`, `config.json` and `vocab.txt` converts. Re-train generic span heads with `hunch pretrain-spans` and export them with `hunch heads`.
+Any BERT-architecture checkpoint with `model.safetensors`, `config.json` and `vocab.txt` converts. Use the pooling the encoder was trained with (`cls` for BGE small/base, `mean` for most sentence-transformers models). Re-train generic span heads with [`hunch pretrain-spans`](../reference/cli#pretrain-spans) and export them with [`hunch heads`](../reference/cli#heads).
 
 ## Runtimes
 
 - **Browser**: WASM (pure-Rust CPU backend, SIMD128). Run training in a Web Worker.
 - **Bun / Node**: the same WASM build through the TypeScript SDK.
 - **Rust and CLI**: native, multi-threaded CPU via [Burn](https://burn.dev)'s Flex backend.
+
+This program loads all three tiers you have installed and compares answer and speed:
+
+```ts
+import { hunch, q } from "hunch";
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+
+const Route = hunch.task({
+  team: q.choice("Which team owns this ticket?", { payments: "Charges and refunds", shipping: "Parcels and delivery" }),
+});
+const dir = process.env.HUNCH_HOME ?? `${homedir()}/.cache/hunch`;
+
+for (const name of ["hunch-nano", "hunch-small", "hunch-base"]) {
+  if (!existsSync(`${dir}/${name}.hunch`)) {
+    console.log(`${name}: not installed`);
+    continue;
+  }
+  const model = await hunch.load(name);
+  await Route.ask(model, "warm up");
+  const t = performance.now();
+  const a = await Route.ask(model, "The courier left my parcel at the wrong house");
+  console.log(`${name}: ${a.team.choice} ${a.team.probabilities.shipping}  ${(performance.now() - t).toFixed(0)} ms`);
+}
+```

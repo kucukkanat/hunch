@@ -25,20 +25,30 @@ features:
 
 ## Thirty seconds
 
+After the one-time [install](/guide/install), save this as `example.ts` and run `bun example.ts`:
+
 ```ts
 import { hunch, q } from "hunch";
 
 const Triage = hunch.task({
-  urgent: q.noul("Does this need a reply within the hour?", { true: "Customer is blocked", false: "Can wait" }),
-  team: q.choice("Which team owns it?", { payments: "Charges and refunds", shipping: "Parcels and delivery" }),
-  severity: q.score("How severe?", ["cosmetic", "degraded", "blocked", "outage"]),
-  people: q.spans("Extract people", { person: "A person's name" }),
+  urgent: q.noul("Does this need a reply within the hour?", {
+    true: "The customer is blocked or losing money",
+    false: "A question or a minor issue",
+  }),
+  team: q.choice("Which team owns it?", {
+    payments: "Charges, refunds and invoices",
+    shipping: "Parcels, tracking and delivery",
+  }),
+  severity: q.score("How severe is it?", ["cosmetic", "degraded", "blocked", "outage"]),
 });
 
 const model = await hunch.load("hunch-small");
-const a = await Triage.ask(model, { subject: "Charged twice", body: "Ana here, my card was charged twice" });
+const a = await Triage.ask(model, {
+  subject: "Charged twice",
+  body: "Ana here. My card was charged twice and now checkout fails every time.",
+});
 
-a.team.choice;   // "payments"   (typed as "payments" | "shipping")
-a.urgent.noul;   // 0.71         probability of yes
-a.severity.score // 1.4          probability-weighted position on the scale
+console.log(a.team.choice);     // typed as "payments" | "shipping"
+console.log(a.urgent.noul);     // probability of yes
+console.log(a.severity.score);  // probability-weighted position on the scale
 ```

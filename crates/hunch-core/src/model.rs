@@ -53,6 +53,8 @@ pub struct Model {
     raw: Vec<u8>,
     cache: Mutex<HashMap<String, Vec<f32>>>,
     counter: Mutex<u64>,
+    /// Random per-load salt so decision ids are unique across processes and restarts.
+    salt: u64,
 }
 
 impl std::fmt::Debug for Model {
@@ -71,6 +73,20 @@ pub fn default_device() -> Device {
 impl Model {
     pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
         Self::from_bytes_on(bytes, default_device())
+    }
+
+    /// Load from a file path or a model name. Names (no path separator, no `.hunch` suffix)
+    /// resolve to `$HUNCH_HOME/<name>.hunch`, default `~/.cache/hunch`. Never downloads.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn load(name_or_path: &str) -> Result<Self> {
+        let path = resolve_model_path(name_or_path);
+        let bytes = std::fs::read(&path).map_err(|e| {
+            HunchError::Io(format!(
+                "model not found at {} ({e}); download it once, Hunch never fetches models itself",
+                path.display()
+            ))
+        })?;
+        Self::from_bytes(&bytes)
     }
 
     pub fn from_bytes_on(bytes: &[u8], device: Device) -> Result<Self> {
@@ -112,7 +128,14 @@ impl Model {
                 },
             );
         }
+        let mut seed = [0u8; 8];
+        let salt = if getrandom::fill(&mut seed).is_ok() {
+            u64::from_le_bytes(seed)
+        } else {
+            crate::util::fnv1a(&raw[..raw.len().min(4096)])
+        };
         Ok(Self {
+            salt,
             header,
             tokenizer,
             encoder,
@@ -383,8 +406,9 @@ impl Model {
     fn next_id(&self) -> String {
         let mut c = self.counter.lock().unwrap();
         *c += 1;
-        let h = crate::util::fnv1a(format!("{}{}", self.header.base_id, *c).as_bytes());
-        format!("dec-{:012x}{:04}", h & 0xffff_ffff_ffff, *c % 10000)
+        let h =
+            crate::util::fnv1a(format!("{}:{}:{}", self.header.base_id, self.salt, *c).as_bytes());
+        format!("dec-{:016x}", h)
     }
 
     /// Answer a Jev-compatible decision request.
@@ -704,4 +728,26 @@ pub fn build_answer(q: &Question, p: &[f32]) -> Answer {
         },
         Kind::Spans { .. } => Answer::Spans { spans: vec![] },
     }
+}
+
+/// Where a model name or path points: names resolve to `$HUNCH_HOME/<name>.hunch`
+/// (default `~/.cache/hunch`); anything else is a path.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn resolve_model_path(name_or_path: &str) -> std::path::PathBuf {
+    let is_name = !name_or_path.contains('/')
+        && !name_or_path.contains('\\')
+        && !name_or_path.ends_with(".hunch");
+    if !is_name {
+        return name_or_path.into();
+    }
+    let home = std::env::var("HUNCH_HOME")
+        .ok()
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            let h = std::env::var("HOME")
+                .or_else(|_| std::env::var("USERPROFILE"))
+                .unwrap_or_else(|_| ".".into());
+            std::path::Path::new(&h).join(".cache").join("hunch")
+        });
+    home.join(format!("{name_or_path}.hunch"))
 }
