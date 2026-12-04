@@ -10,11 +10,11 @@ hero:
       link: /guide/getting-started
     - theme: alt
       text: Open the playground
-      link: https://kucukkanat.github.io/hunch/playground/
+      link: https://kucukkanat.com/hunch/playground/
       target: _self
 features:
   - title: Jev wire format
-    details: Same request and response JSON as TypeSafe's Jev (noul, choice, score), plus a spans question for entity extraction. Point an existing Jev client at `hunch serve`.
+    details: Same request and response JSON as TypeSafe's Jev (noul, choice, score), plus a spans question for entity extraction. Point an existing Jev client at hunch serve.
   - title: Zero-shot, then trained
     details: Questions work from their criteria alone. Add a few hundred labeled rows, or let a local LLM label them, and small heads train on a frozen encoder in seconds.
   - title: Three tiers under 200 MB

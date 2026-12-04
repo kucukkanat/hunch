@@ -45,7 +45,7 @@ const bytes = new Uint8Array(await (await fetch("/models/hunch-nano.hunch")).arr
 const model = await hunch.load(bytes);
 ```
 
-The WASM core runs on the calling thread. For training, run Hunch in a Web Worker the way the [playground](https://kucukkanat.github.io/hunch/playground/) does.
+The WASM core runs on the calling thread. For training, run Hunch in a Web Worker the way the [playground](https://kucukkanat.com/hunch/playground/) does.
 
 ## Train
 

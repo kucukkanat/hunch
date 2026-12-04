@@ -7,7 +7,7 @@ Tiny models that answer typed questions. Ask yes/no (`noul`), pick-one (`choice`
 - **Three tiers under 200 MB.** nano 10 MB, small 35 MB, base 113 MB, converted from MIT-licensed BGE encoders.
 - **Runs anywhere, offline.** Browser and Bun/Node through WASM, native Rust and CLI, a localhost server. No telemetry, no runtime downloads.
 
-**Docs:** https://kucukkanat.github.io/hunch/ · **Playground:** https://kucukkanat.github.io/hunch/playground/
+**Docs:** https://kucukkanat.com/hunch/ · **Playground:** https://kucukkanat.com/hunch/playground/
 
 ```ts
 import { hunch, q } from "hunch";

@@ -11,7 +11,7 @@ export default defineConfig({
     nav: [
       { text: "Guide", link: "/guide/getting-started" },
       { text: "Reference", link: "/reference/http" },
-      { text: "Playground", link: "https://kucukkanat.github.io/hunch/playground/", target: "_self" },
+      { text: "Playground", link: "https://kucukkanat.com/hunch/playground/", target: "_self" },
     ],
     sidebar: [
       {
