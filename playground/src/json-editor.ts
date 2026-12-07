@@ -5,7 +5,7 @@
 // Kinds: "json" (one value), "jsonl" (one value per line), "state" (plain text or JSON).
 // ---------------------------------------------------------------------------------------------
 import { h, type Child } from "./dom";
-import { type RoleCtx, type RoleDoc, type RoleInfo, currentLink, keyRole, valueRole, hideRoleTip, highlightLink, onLinkChange, roleLegend, showRoleTip } from "./roles";
+import { type RoleCtx, type RoleDoc, type RoleInfo, QUESTION_TYPES, allowedKeys, currentLink, hideRoleTip, highlightLink, keyRole, onLinkChange, roleLegend, showRoleTip, valueRole } from "./roles";
 import { type DomainIssue, type Issue, type Loc, type Deco, define, esc, highlightLine, isObj, parentPtr, parseJson, parseJsonl, ptr, unptr } from "./json";
 
 export type Mode = "raw" | "object";
@@ -611,8 +611,10 @@ export function jsonEditor(o: EditorOptions): EditorHandle {
   let lintTimer = 0;
 
   function emit() {
+    usage.clear();
     text = serialize(doc.v);
     o.onChange(text);
+    ctxMemo = undefined;
     clearTimeout(lintTimer);
     lintTimer = window.setTimeout(() => {
       A = finish(doc.v, [], undefined, false);
@@ -621,6 +623,7 @@ export function jsonEditor(o: EditorOptions): EditorHandle {
   }
 
   function buildObject() {
+    usage.clear();
     doc.v = structuredClone(A.value);
     A = finish(doc.v, [], undefined, false);
     tree = h("div", { class: "jt", role: "tree", "aria-label": typeof o.label === "string" ? o.label : "JSON" });
@@ -659,6 +662,154 @@ export function jsonEditor(o: EditorOptions): EditorHandle {
       view.shown.delete(k);
       if (n) view.shown.set(n, c);
     });
+  }
+
+  // ---- field roles in the tree (only when o.roles is set)
+  // roleCtx() may parse a whole document, so one value is shared by everything rendered in the same task.
+  let ctxMemo: RoleCtx | undefined;
+  function rctx(): RoleCtx {
+    if (!ctxMemo) {
+      ctxMemo = o.roleCtx?.() ?? {};
+      queueMicrotask(() => (ctxMemo = undefined));
+    }
+    return ctxMemo;
+  }
+  const keyInfo = (ctx: Ctx) => (o.roles && !Array.isArray(ctx.parent) ? keyRole(o.roles, ctx.path, rctx()) : undefined);
+  const valueInfo = (ctx: Ctx) => (o.roles ? valueRole(o.roles, ctx.path, ctx.parent[ctx.key], rctx()) : undefined);
+
+  /** How often each linked name appears in the document (cleared on every edit). */
+  const usage = new Map<string, string | undefined>();
+  function usageOf(link: string): string | undefined {
+    if (usage.has(link)) return usage.get(link);
+    const rows = new Set<string>();
+    let n = 0;
+    const hit = (p: string) => (n++, rows.add(unptr(p)[0]));
+    const walk = (v: unknown, path: string) => {
+      if (Array.isArray(v)) v.forEach((x, i) => walk(x, ptr(path, i)));
+      else if (isObj(v))
+        for (const [k, x] of Object.entries(v)) {
+          const p = ptr(path, k);
+          if (keyRole(o.roles!, p, rctx())?.link === link) hit(p);
+          // a row's state is the user's own data: nothing in it is linked
+          if (!(o.roles === "rows" && path.lastIndexOf("/") === 0 && k === "state")) walk(x, p);
+        }
+      else if (valueRole(o.roles!, path, v, rctx())?.link === link) hit(path);
+    };
+    walk(doc.v, "");
+    const total = Array.isArray(doc.v) ? doc.v.length : 0;
+    const s = o.roles === "rows" ? `Used in ${rows.size} of ${total} ${total === 1 ? "row" : "rows"}` : n > 1 ? `Appears ${n} times here` : undefined;
+    usage.set(link, s);
+    return s;
+  }
+
+  /** Re-applies the role class and data-link (after a rename or an edit changed what the element shows). */
+  function paintRole(el: HTMLElement) {
+    const of = (el as unknown as { _roleOf?: () => { info?: RoleInfo } })._roleOf;
+    if (!of) return;
+    const { info } = of();
+    el.classList.remove("r-fixed", "r-enum", "r-name", "r-content");
+    if (info) el.classList.add(`r-${info.role}`);
+    if (info?.link) el.dataset.link = info.link;
+    else delete el.dataset.link;
+    el.classList.toggle("link-on", !!info?.link && info.link === currentLink());
+  }
+  const repaintRoles = (root: HTMLElement) => [root, ...root.querySelectorAll<HTMLElement>("[data-r]")].forEach(paintRole);
+
+  /** Keeps the highlight on a focused name when the pointer leaves another one. */
+  function settleLink() {
+    const a = document.activeElement as HTMLElement | null;
+    highlightLink(a?.dataset?.link ?? "");
+  }
+
+  /** Gives an element its role class, tooltip and linked-name highlighting. */
+  function decorate<T extends HTMLElement>(el: T, of: () => { info?: RoleInfo; name: string }): T {
+    if (!o.roles) return el;
+    (el as unknown as { _roleOf: typeof of })._roleOf = of;
+    el.setAttribute("data-r", "");
+    paintRole(el);
+    let linked = false;
+    const show = () => {
+      const { info, name } = of();
+      if (!info) return;
+      const r = el.getBoundingClientRect();
+      showRoleTip(info, r.left, r.bottom - 14, name, info.link ? usageOf(info.link) : undefined);
+      linked = !!info.link;
+      if (info.link) highlightLink(info.link);
+    };
+    const hide = () => {
+      hideRoleTip();
+      if (linked) settleLink();
+      linked = false;
+    };
+    el.addEventListener("mouseenter", show);
+    el.addEventListener("focus", show);
+    el.addEventListener("mouseleave", hide);
+    el.addEventListener("blur", () => {
+      hideRoleTip();
+      if (el.dataset.link) setTimeout(settleLink);
+    });
+    // typing a name changes which link it belongs to
+    el.addEventListener("input", () => {
+      hideRoleTip();
+      paintRole(el);
+      if (el.dataset.link) highlightLink(el.dataset.link);
+      else if (linked) highlightLink("");
+      linked = !!el.dataset.link;
+    });
+    return el;
+  }
+
+  /** The JSON types a hunch-defined key may hold, or undefined when any type goes. */
+  function fixedTypes(ctx: Ctx, info: RoleInfo | undefined): readonly string[] | undefined {
+    if (info?.role !== "fixed") return undefined;
+    switch (String(ctx.key)) {
+      case "state": return ["string", "object"];
+      case "criteria": return [(ctx.parent as Record<string, unknown>).type === "score" ? "array" : "object"];
+      case "threshold": case "start": case "end": return ["number"];
+      case "answers": case "probabilities": return ["object"];
+      default: return ["string"];
+    }
+  }
+
+  /** Why a required hunch key can't be removed. */
+  function requiredWhy(ctx: Ctx): string {
+    const k = String(ctx.key);
+    const segs = unptr(ctx.path);
+    if (o.roles === "rows") return `hunch needs "${k}" in every ${segs.length === 2 ? "row" : "span"}`;
+    const type = (ctx.parent as Record<string, unknown>).type;
+    return `hunch needs "${k}" in every ${k === "criteria" && typeof type === "string" ? `${type} ` : ""}question`;
+  }
+
+  /** A sensible starting value for a key hunch allows in the object at `path`. */
+  function defaultFor(parent: Record<string, unknown>, path: string, key: string): unknown {
+    const qs = rctx().questions ?? {};
+    const segs = unptr(path);
+    const crit = (q: string) => {
+      const d = qs[q];
+      return isObj(d) && isObj(d.criteria) ? Object.keys(d.criteria) : [];
+    };
+    if (o.roles === "rows" && segs.length === 2 && segs[1] === "answers") {
+      // key is a question name: answer it with the shape its type wants
+      const d = qs[key];
+      const type = isObj(d) ? d.type : undefined;
+      return type === "noul" ? true : type === "score" ? 0 : type === "spans" ? [] : crit(key)[0] ?? "";
+    }
+    switch (key) {
+      case "type": return "choice";
+      case "criteria": return parent.type === "score" ? [] : {};
+      case "threshold": return 0.5;
+      case "answers": return {};
+      case "label": return o.roles === "rows" ? crit(segs[2])[0] ?? "" : "";
+      case "start": case "end": return 0;
+      default: return "";
+    }
+  }
+
+  /** Switching a question's type reshapes its criteria (levels are a list, the rest an object). */
+  function retype(q: Record<string, unknown>, to: string) {
+    const c = q.criteria;
+    if (to === "score" && isObj(c)) q.criteria = Object.values(c).map((x) => (typeof x === "string" ? x : JSON.stringify(x)));
+    else if (to !== "score" && Array.isArray(c)) q.criteria = Object.fromEntries(c.map((x, i) => [`option_${i + 1}`, typeof x === "string" ? x : JSON.stringify(x)]));
   }
 
   function renderNode(ctx: Ctx, rerenderParent: () => void): HTMLElement {
@@ -712,18 +863,42 @@ export function jsonEditor(o: EditorOptions): EditorHandle {
     const row = h("div", { class: "jn-foot" });
     if (keys.length > limit)
       row.append(h("button", { type: "button", class: "jn-more", onclick: () => (view.shown.set(path, limit + PAGE), rerender()) }, `Show ${Math.min(PAGE, keys.length - limit)} more (${keys.length - limit} hidden)`));
-    row.append(h("button", { type: "button", class: "jn-add", onclick: () => add(v, path, rerender) }, Array.isArray(v) ? (o.kind === "jsonl" && path === "" ? "+ Add row" : "+ Add item") : "+ Add field"));
-    kids.append(row);
+    const allowed = o.roles && !Array.isArray(v) ? allowedKeys(o.roles, path, rctx()) : undefined;
+    if (allowed) {
+      const missing = allowed.filter((a) => !Object.hasOwn(v, a.key));
+      // missing required keys show where they belong, one click away
+      for (const a of missing.filter((a) => a.required))
+        kids.append(h("button", { type: "button", class: "jn-ghost", title: `${a.detail}. Click to add it.`, onclick: () => add(v, path, rerender, a.key) }, "+ ", h("code", {}, a.key), h("small", {}, "required")));
+      if (missing.length) row.append(addMenu(missing, (k) => add(v, path, rerender, k)));
+    } else
+      row.append(h("button", { type: "button", class: "jn-add", onclick: () => add(v, path, rerender) }, Array.isArray(v) ? (o.kind === "jsonl" && path === "" ? "+ Add row" : "+ Add item") : "+ Add field"));
+    if (row.childElementCount) kids.append(row);
     return kids;
   }
 
-  function add(v: Record<string, unknown> | unknown[], path: string, rerender: () => HTMLElement) {
-    const custom = o.newEntry?.(path);
+  /** "+ Add field" where hunch decides the keys: a menu of the ones not there yet. */
+  function addMenu(missing: { key: string; required: boolean; detail: string }[], pick: (k: string) => void): HTMLSelectElement {
+    const sel = h(
+      "select",
+      { class: "jn-add jn-add-menu", "aria-label": "Add a field" },
+      h("option", { value: "", selected: true, disabled: true, hidden: true }, "+ Add field"),
+      missing.map((a) => h("option", { value: a.key }, `${a.key} · ${a.detail} · ${a.required ? "required" : "optional"}`)),
+    ) as HTMLSelectElement;
+    sel.addEventListener("change", () => sel.value && pick(sel.value));
+    return sel;
+  }
+
+  function add(v: Record<string, unknown> | unknown[], path: string, rerender: () => HTMLElement, key?: string) {
+    const custom = key === undefined ? o.newEntry?.(path) : undefined;
     let child: string;
     if (Array.isArray(v)) {
-      v.push(custom ? structuredClone(custom.value) : v.length ? blank(v[v.length - 1]) : "");
+      const span = !custom && o.roles === "rows" && unptr(path).length === 3 && allowedKeys("rows", ptr(path, v.length), rctx());
+      v.push(custom ? structuredClone(custom.value) : span ? { label: defaultFor({}, ptr(path, v.length), "label"), start: 0, end: 0 } : v.length ? blank(v[v.length - 1]) : "");
       child = ptr(path, v.length - 1);
       view.shown.set(path, Math.max(view.shown.get(path) ?? PAGE, v.length));
+    } else if (key !== undefined) {
+      define(v, key, defaultFor(v, path, key));
+      child = ptr(path, key);
     } else {
       const sugg = (o.suggestKey?.(path) ?? []).filter((k) => !Object.hasOwn(v, k));
       let k = custom?.key ?? sugg[0] ?? "field";
@@ -737,7 +912,11 @@ export function jsonEditor(o: EditorOptions): EditorHandle {
     const n = rerender();
     const target = n.querySelector<HTMLElement>(`[data-path="${CSS.escape(child)}"]`);
     target?.scrollIntoView({ block: "nearest" });
-    const f = target?.querySelector<HTMLInputElement | HTMLTextAreaElement>(Array.isArray(v) ? "textarea, input" : "input.jn-key");
+    // a key hunch named is done: go straight to its value
+    const line = target?.firstElementChild;
+    const f = key !== undefined
+      ? line?.querySelector<HTMLElement>("textarea, input:not(.jn-key), select.jn-qtype, .jn-bool, .jn-tog")
+      : target?.querySelector<HTMLInputElement | HTMLTextAreaElement>(Array.isArray(v) ? "textarea, input" : "input.jn-key");
     f?.focus();
     if (f instanceof HTMLInputElement) f.select();
   }
@@ -751,7 +930,13 @@ export function jsonEditor(o: EditorOptions): EditorHandle {
 
   function keyInput(ctx: Ctx, el: HTMLElement): Child {
     const key = () => String(ctx.key);
-    const inp = h("input", { class: "jn-key", spellcheck: "false", "aria-label": "Field name", size: Math.max(1, key().length) }) as HTMLInputElement;
+    const roleOf = () => ({ info: keyInfo(ctx), name: key() });
+    if (roleOf().info?.role === "fixed")
+      return decorate(
+        h("span", { class: "jn-key", tabindex: 0, "aria-label": `${key()}: hunch keyword, can't be renamed` }, key(), h("span", { class: "jn-lock", "aria-hidden": "true" })),
+        roleOf,
+      );
+    const inp = decorate(h("input", { class: "jn-key", spellcheck: "false", "aria-label": "Field name", size: Math.max(1, key().length) }) as HTMLInputElement, roleOf);
     inp.value = key();
     const dl = datalist(o.suggestKey?.(parentPtr(ctx.path)), inp);
     const taken = (k: string) => k !== key() && Object.hasOwn(ctx.parent, k);
@@ -793,6 +978,8 @@ export function jsonEditor(o: EditorOptions): EditorHandle {
       }
       ctx.key = nk;
       emit();
+      // names below this key (e.g. a question's options) are linked through it
+      if (o.roles) repaintRoles(el);
     });
     return [inp, dl];
   }
@@ -803,6 +990,35 @@ export function jsonEditor(o: EditorOptions): EditorHandle {
       ctx.parent[ctx.key] = x;
       emit();
     };
+    const roleOf = () => ({ info: valueInfo(ctx), name: String(ctx.parent[ctx.key]) });
+    if (t === "string" && roleOf().info?.role === "enum") return decorate(typeSelect(ctx, v as string), roleOf);
+    const el = valueInput(ctx, t, v, set, rerender);
+    if (el instanceof HTMLElement) decorate(el, roleOf);
+    else if (Array.isArray(el) && el[0] instanceof HTMLElement) decorate(el[0], roleOf);
+    return el;
+  }
+
+  /** The question type, as a choice between the types hunch knows. */
+  function typeSelect(ctx: Ctx, v: string): HTMLSelectElement {
+    const opts = QUESTION_TYPES.includes(v) ? QUESTION_TYPES : [...QUESTION_TYPES, v];
+    const sel = h(
+      "select",
+      { class: "jn-qtype", "aria-label": "Question type" },
+      opts.map((x) => h("option", { value: x, selected: x === v }, QUESTION_TYPES.includes(x) ? x : `${x || "(empty)"}: not a type`)),
+    ) as HTMLSelectElement;
+    sel.addEventListener("change", () => {
+      ctx.parent[ctx.key] = sel.value;
+      retype(ctx.parent as Record<string, unknown>, sel.value);
+      emit();
+      // the type decides what the criteria keys are and which fields are allowed: redraw everything
+      ctxMemo = undefined;
+      buildBody();
+      tree?.querySelector<HTMLElement>(`[data-path="${CSS.escape(ctx.path)}"] .jn-qtype`)?.focus();
+    });
+    return sel;
+  }
+
+  function valueInput(ctx: Ctx, t: ReturnType<typeof typeOf>, v: unknown, set: (x: unknown) => void, rerender: () => HTMLElement): Child {
     if (t === "string") {
       const sugg = o.suggestValue?.(ctx.path);
       if (sugg?.length) {
@@ -850,7 +1066,12 @@ export function jsonEditor(o: EditorOptions): EditorHandle {
   }
 
   function actions(ctx: Ctx, t: ReturnType<typeof typeOf>, rerender: () => HTMLElement, rerenderParent: () => void): HTMLElement {
-    const sel = h("select", { class: "jn-type", "aria-label": "Value type", title: "Change the value type" }, TYPES.map((x) => h("option", { value: x, selected: x === t }, x))) as HTMLSelectElement;
+    const key = keyInfo(ctx);
+    // hunch decides the type of its own keys and of the question type value
+    const fixed = valueInfo(ctx)?.role === "enum" ? ["string"] : fixedTypes(ctx, key);
+    // a value of the wrong type keeps the select, so it can be fixed
+    const types = !fixed ? TYPES : fixed.includes(t) ? fixed : [t, ...fixed];
+    const sel = h("select", { class: "jn-type", "aria-label": "Value type", title: "Change the value type", hidden: types.length < 2 }, types.map((x) => h("option", { value: x, selected: x === t }, x))) as HTMLSelectElement;
     sel.addEventListener("change", () => {
       const to = sel.value as (typeof TYPES)[number];
       ctx.parent[ctx.key] = convert(ctx.parent[ctx.key], to);
@@ -890,7 +1111,9 @@ export function jsonEditor(o: EditorOptions): EditorHandle {
       { class: "jn-act" },
       sel,
       inArray && h("button", { type: "button", title: "Duplicate", "aria-label": "Duplicate", onclick: dup }, "⧉"),
-      h("button", { type: "button", class: "jn-del", title: "Remove", "aria-label": "Remove", onclick: remove }, "×"),
+      key?.required
+        ? h("button", { type: "button", class: "jn-del locked", title: requiredWhy(ctx), "aria-label": requiredWhy(ctx), "aria-disabled": "true" }, "×")
+        : h("button", { type: "button", class: "jn-del", title: "Remove", "aria-label": "Remove", onclick: remove }, "×"),
     );
   }
 
