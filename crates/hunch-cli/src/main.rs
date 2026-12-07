@@ -148,6 +148,33 @@ enum Cmd {
         #[arg(short, long)]
         out: PathBuf,
     },
+    /// Generate labeled training rows for a task with an LLM teacher: invent inputs, then label them
+    Generate {
+        /// task.json (its `description` steers the inputs)
+        #[arg(long)]
+        task: PathBuf,
+        /// How many rows to write
+        #[arg(long, default_value_t = 200)]
+        count: usize,
+        /// Inputs requested per call
+        #[arg(long, default_value_t = 20)]
+        batch: usize,
+        /// openai | anthropic
+        #[arg(long, default_value = "openai")]
+        teacher: String,
+        #[arg(long, default_value = "http://localhost:11434/v1")]
+        base_url: String,
+        #[arg(long)]
+        model: String,
+        /// API key (or set HUNCH_TEACHER_API_KEY)
+        #[arg(long)]
+        api_key: Option<String>,
+        /// Required for any non-localhost base URL
+        #[arg(long)]
+        allow_network: bool,
+        #[arg(short, long)]
+        out: PathBuf,
+    },
     /// Serve on localhost: Jev decisions, tool calls, embeddings, OpenAI and Anthropic routes
     Serve {
         model: PathBuf,
@@ -333,6 +360,43 @@ fn main() {
             }
             std::fs::write(&out, lines.join("\n") + "\n").unwrap_or_else(|e| die(e));
             eprintln!("wrote {} labeled rows to {}", lines.len(), out.display());
+        }
+        Cmd::Generate { task, count, batch, teacher, base_url, model, api_key, allow_network, out } => {
+            let raw: Value = serde_json::from_str(&std::fs::read_to_string(&task).unwrap_or_else(|e| die(e))).unwrap_or_else(|e| die(e));
+            let (_, questions) = read_task(&task);
+            let description = raw.get("description").and_then(Value::as_str).unwrap_or("Answer the questions about each input.").to_string();
+            let api_key = api_key.or_else(|| std::env::var("HUNCH_TEACHER_API_KEY").ok());
+            let t = teacher::Teacher::new(&teacher, &base_url, &model, api_key, allow_network).unwrap_or_else(|e| die(e));
+            let mut inputs: Vec<String> = Vec::new();
+            let mut tries = 0;
+            while inputs.len() < count && tries < count.div_ceil(batch.max(1)) * 3 {
+                tries += 1;
+                match t.invent(&questions, &description, batch.min(count - inputs.len()), &inputs) {
+                    Ok(v) => {
+                        for s in v {
+                            if !s.trim().is_empty() && !inputs.contains(&s) {
+                                inputs.push(s);
+                            }
+                        }
+                        eprintln!("  invented {}/{count}", inputs.len().min(count));
+                    }
+                    Err(e) => eprintln!("  batch {tries}: {e}"),
+                }
+            }
+            inputs.truncate(count);
+            let mut lines = Vec::new();
+            for (i, state) in inputs.iter().enumerate() {
+                let state = Value::String(state.clone());
+                match t.label(&questions, &state, 1) {
+                    Ok(answers) => lines.push(serde_json::to_string(&json!({"state": state, "answers": answers})).unwrap()),
+                    Err(e) => eprintln!("  row {i}: {e}"),
+                }
+                if (i + 1) % 20 == 0 {
+                    eprintln!("  labeled {}/{}", i + 1, inputs.len());
+                }
+            }
+            std::fs::write(&out, lines.join("\n") + "\n").unwrap_or_else(|e| die(e));
+            eprintln!("wrote {} rows to {}", lines.len(), out.display());
         }
         Cmd::Serve { model, port } => serve::run(load_model(&model, gpu), port),
     }

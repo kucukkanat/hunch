@@ -145,7 +145,7 @@ pub fn target_arguments(questions: &[Question], answers: &Map<String, Value>, re
     let mut args = Map::new();
     for q in questions {
         let v = answers.get(&q.name)?;
-        let v = unwrap_answer(v);
+        let v = &unwrap_answer(v);
         let value = match &q.kind {
             Kind::Noul { .. } => json!(as_prob(v)? >= 0.5),
             Kind::Choice { options } => {
@@ -179,15 +179,23 @@ pub fn target_arguments(questions: &[Question], answers: &Map<String, Value>, re
     Some(Value::Object(args))
 }
 
-fn unwrap_answer(v: &Value) -> &Value {
+fn unwrap_answer(v: &Value) -> Value {
+    if let Some(p) = v.get("probabilities").and_then(Value::as_object) {
+        // Soft labels (from sampled teachers): train on the most likely option.
+        let best = p.iter().max_by(|a, b| a.1.as_f64().unwrap_or(0.0).partial_cmp(&b.1.as_f64().unwrap_or(0.0)).unwrap());
+        return match best {
+            Some((k, _)) => k.parse::<u64>().map(Value::from).unwrap_or_else(|_| Value::String(k.clone())),
+            None => Value::Null,
+        };
+    }
     if let Some(o) = v.as_object() {
         for key in ["noul", "choice", "score", "spans", "answer", "label", "value"] {
             if let Some(x) = o.get(key) {
-                return x;
+                return x.clone();
             }
         }
     }
-    v
+    v.clone()
 }
 
 fn as_prob(v: &Value) -> Option<f64> {
@@ -357,6 +365,15 @@ mod tests {
         let calls = json!([{"name": TOOL_NAME, "arguments": args}]);
         let mut m = Matcher::new(&grammar(&qs(), &r.text));
         assert!(m.feed_all(serde_json::to_string(&calls).unwrap().as_bytes()) && m.is_complete());
+    }
+
+    #[test]
+    fn soft_labels_train_on_their_mode() {
+        let r = render(&json!("x"));
+        let answers = json!({"urgent": 0.8, "team": {"probabilities": {"payments": 0.25, "shipping": 0.75}},
+            "severity": {"probabilities": {"0": 0.1, "1": 0.9}}, "people": []});
+        let args = target_arguments(&qs(), answers.as_object().unwrap(), &r).unwrap();
+        assert_eq!(args, json!({"urgent": true, "team": "shipping", "severity": "degraded", "people": []}));
     }
 
     #[test]

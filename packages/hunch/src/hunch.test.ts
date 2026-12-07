@@ -53,6 +53,26 @@ describe("teacher guard", () => {
   });
 });
 
+describe("generate", () => {
+  test("invents inputs, then labels them", async () => {
+    let k = 0;
+    const fake = hunch.teacher.openai({
+      baseURL: "http://localhost:1/v1",
+      model: "fake",
+      fetch: (async (_url: string, init: { body: string }) => {
+        const body = JSON.parse(init.body);
+        const props = body.response_format.json_schema.schema.properties;
+        const content = props.inputs ? JSON.stringify({ inputs: [`case ${k++}`, `case ${k++}`] }) : JSON.stringify({ team: "shipping", urgent: false, severity: 0, people: [] });
+        return new Response(JSON.stringify({ choices: [{ message: { content } }] }));
+      }) as unknown as typeof fetch,
+    });
+    const rows = await hunch.generate(fake, Triage.questions, { count: 5, batch: 2, concurrency: 1 });
+    expect(rows).toHaveLength(5);
+    expect(new Set(rows.map((r) => r.state)).size).toBe(5);
+    expect((rows[0].answers.team as { probabilities: Record<string, number> }).probabilities.shipping).toBe(1);
+  });
+});
+
 describe.skipIf(!hasModel)("model", () => {
   test("decide returns Jev-shaped typed answers", async () => {
     const model = await hunch.load(MODEL);

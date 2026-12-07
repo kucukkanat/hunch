@@ -12,7 +12,7 @@
  */
 import { load, Model, webgpuSupported, type ModelSource, type TrainOptions } from "./model.js";
 import { task, Task, q } from "./task.js";
-import { teacher, distill, type Teacher, type TeacherOptions } from "./teacher.js";
+import { teacher, distill, generate, type Teacher, type TeacherOptions } from "./teacher.js";
 import { feedback, fileStore, memoryStore, sqliteStore } from "./feedback.js";
 import { init_ as init, questionsToSchema, schemaToQuestions } from "./runtime.js";
 import { HunchError, type Example, type JsonValue, type Labels, type Questions, type TrainReport } from "./types.js";
@@ -61,6 +61,7 @@ export const hunch = {
   init,
   teacher,
   distill,
+  generate,
   feedback,
   stores: { memory: memoryStore, file: fileStore, sqlite: sqliteStore },
   schema: {
@@ -79,6 +80,6 @@ export default hunch;
 export { q, Task, Model, load, task, train, feedback, HunchError, webgpuSupported };
 export type * from "./types.js";
 export type { TrainOptions, ModelSource, DecodeOptions, CallOptions, LoadOptions } from "./model.js";
-export type { Teacher, TeacherConfig, TeacherOptions } from "./teacher.js";
+export type { Teacher, TeacherConfig, TeacherOptions, GenerateOptions } from "./teacher.js";
 export type { FeedbackLog, FeedbackStore, FeedbackRecord } from "./feedback.js";
 export type { AskOptions, Result, Extra } from "./task.js";

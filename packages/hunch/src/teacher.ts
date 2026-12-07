@@ -9,6 +9,8 @@ export interface Teacher {
   readonly name: string;
   /** Plain answers for one sample, matching the task's JSON schema. */
   sample(questions: Questions, schema: unknown, state: JsonValue, temperature: number): Promise<Record<string, unknown>>;
+  /** Any structured completion: a JSON object matching `schema`. */
+  complete(system: string, user: string, schema: unknown, temperature: number): Promise<Record<string, unknown>>;
 }
 
 export interface TeacherConfig {
@@ -50,15 +52,15 @@ async function post(cfg: TeacherConfig, url: string, headers: Record<string, str
 export function openai(cfg: TeacherConfig): Teacher {
   assertLocal(cfg);
   const url = `${cfg.baseURL.replace(/\/$/, "")}/chat/completions`;
-  return {
+  const t: Teacher = {
     name: `openai:${cfg.model}`,
-    async sample(_q, schema, state, temperature) {
+    async complete(system, user, schema, temperature) {
       const j = await post(cfg, url, cfg.apiKey ? { authorization: `Bearer ${cfg.apiKey}` } : {}, {
         model: cfg.model,
         temperature,
         messages: [
-          { role: "system", content: SYSTEM },
-          { role: "user", content: PROMPT_PREFIX + stateText(state) },
+          { role: "system", content: system },
+          { role: "user", content: user },
         ],
         response_format: { type: "json_schema", json_schema: { name: "hunch_task", strict: true, schema } },
       });
@@ -66,7 +68,9 @@ export function openai(cfg: TeacherConfig): Teacher {
       if (typeof content !== "string") throw new HunchError("TEACHER_ERROR", "no message content");
       return JSON.parse(content);
     },
+    sample: (_q, schema, state, temperature) => t.complete(SYSTEM, PROMPT_PREFIX + stateText(state), schema, temperature),
   };
+  return t;
 }
 
 /** Anthropic-compatible Messages API, answering through a forced tool call. */
@@ -74,25 +78,27 @@ export function anthropic(cfg: TeacherConfig): Teacher {
   assertLocal(cfg);
   const base = cfg.baseURL.replace(/\/$/, "");
   const url = base.endsWith("/v1") ? `${base}/messages` : `${base}/v1/messages`;
-  return {
+  const t: Teacher = {
     name: `anthropic:${cfg.model}`,
-    async sample(_q, schema, state, temperature) {
+    async complete(system, user, schema, temperature) {
       const headers: Record<string, string> = { "anthropic-version": "2023-06-01" };
       if (cfg.apiKey) headers["x-api-key"] = cfg.apiKey;
       const j = await post(cfg, url, headers, {
         model: cfg.model,
-        max_tokens: 2048,
+        max_tokens: 4096,
         temperature,
-        system: SYSTEM,
-        messages: [{ role: "user", content: PROMPT_PREFIX + stateText(state) }],
-        tools: [{ name: "answer", description: "Submit the answers", input_schema: schema }],
+        system,
+        messages: [{ role: "user", content: user }],
+        tools: [{ name: "answer", description: "Submit the answer", input_schema: schema }],
         tool_choice: { type: "tool", name: "answer" },
       });
       const block = (j?.content ?? []).find((b: any) => b.type === "tool_use");
       if (!block) throw new HunchError("TEACHER_ERROR", "no tool_use block");
       return block.input;
     },
+    sample: (_q, schema, state, temperature) => t.complete(SYSTEM, PROMPT_PREFIX + stateText(state), schema, temperature),
   };
+  return t;
 }
 
 export interface TeacherOptions {
@@ -138,6 +144,39 @@ export async function distill(
   };
   await Promise.all(Array.from({ length: Math.max(1, opts.concurrency ?? 4) }, worker));
   return out;
+}
+
+export interface GenerateOptions extends TeacherOptions {
+  /** Rows to produce (default 200). */
+  count?: number;
+  /** Inputs requested per teacher call (default 20). */
+  batch?: number;
+  /** What the task is about; steers the invented inputs. */
+  description?: string;
+  onInvent?: (done: number, total: number) => void;
+}
+
+/**
+ * Generate labeled training rows from scratch: the teacher invents realistic, varied inputs for
+ * the questions, then labels them like `distill`.
+ */
+export async function generate(
+  teacher: Teacher,
+  questions: Questions,
+  opts: GenerateOptions = {},
+): Promise<{ state: JsonValue; answers: Record<string, unknown> }[]> {
+  const count = opts.count ?? 200;
+  const batch = Math.max(1, opts.batch ?? 20);
+  const schema = { type: "object", properties: { inputs: { type: "array", items: { type: "string" } } }, required: ["inputs"], additionalProperties: false };
+  const inputs: string[] = [];
+  for (let tries = 0; inputs.length < count && tries < Math.ceil(count / batch) * 3; tries++) {
+    const avoid = inputs.length ? `\n\nDo not repeat these earlier examples:\n${inputs.slice(-20).map((s) => `- ${s.slice(0, 120)}`).join("\n")}` : "";
+    const user = `Task: ${opts.description ?? "Answer the questions about each input."}\n\nA small model will answer these questions about each input:\n${JSON.stringify(questions, null, 2)}\n\nWrite ${Math.min(batch, count - inputs.length)} realistic, varied inputs this model will see in production. Cover every option of every question, including hard and ambiguous cases, different lengths, tones and phrasings. Inputs only, no answers.${avoid}`;
+    const out = await teacher.complete("You write realistic, diverse example inputs for training a classifier.", user, schema, 1);
+    for (const s of (out.inputs as unknown[]) ?? []) if (typeof s === "string" && s.trim() && !inputs.includes(s)) inputs.push(s);
+    opts.onInvent?.(Math.min(inputs.length, count), count);
+  }
+  return distill(teacher, questions, inputs.slice(0, count), opts);
 }
 
 async function openCache(c: TeacherOptions["cache"]) {

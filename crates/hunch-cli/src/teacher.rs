@@ -70,6 +70,11 @@ impl Teacher {
     ) -> Result<Map<String, Value>, String> {
         let user = format!("{PROMPT_PREFIX}{}", Self::state_text(state));
         let system = "You label data for a classifier. Answer strictly in the requested structure.";
+        self.structured(system, &user, schema, temperature)
+    }
+
+    /// One structured completion: a JSON object matching `schema`.
+    fn structured(&self, system: &str, user: &str, schema: &Value, temperature: f32) -> Result<Map<String, Value>, String> {
         let body = if self.kind == "openai" {
             json!({
                 "model": self.model,
@@ -142,5 +147,21 @@ impl Teacher {
             outs.push(self.once(&schema, state, temp)?);
         }
         aggregate_samples(questions, &outs).map_err(|e| e.to_string())
+    }
+
+    /// Invent `count` diverse, realistic inputs for a task (no labels).
+    pub fn invent(&self, questions: &Map<String, Value>, description: &str, count: usize, seen: &[String]) -> Result<Vec<String>, String> {
+        let qs = serde_json::to_string_pretty(questions).unwrap_or_default();
+        let avoid = if seen.is_empty() {
+            String::new()
+        } else {
+            format!("\n\nDo not repeat these earlier examples:\n{}", seen.iter().rev().take(20).map(|s| format!("- {}", s.chars().take(120).collect::<String>())).collect::<Vec<_>>().join("\n"))
+        };
+        let user = format!(
+            "Task: {description}\n\nA small model will answer these questions about each input:\n{qs}\n\nWrite {count} realistic, varied inputs this model will see in production. Cover every option of every question, including hard and ambiguous cases, different lengths, tones and phrasings. Inputs only, no answers.{avoid}"
+        );
+        let schema = json!({"type": "object", "properties": {"inputs": {"type": "array", "items": {"type": "string"}}}, "required": ["inputs"], "additionalProperties": false});
+        let out = self.structured("You write realistic, diverse example inputs for training a classifier.", &user, &schema, 1.0)?;
+        Ok(out.get("inputs").and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default())
     }
 }
