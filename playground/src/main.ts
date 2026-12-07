@@ -6,6 +6,7 @@ import { jsonBlock, jsonEditor, resetEditorViews } from "./json-editor";
 import { lintQuestions, lintRows, suggestQuestionKey, suggestQuestionValue, suggestRowKey, suggestRowValue } from "./lint";
 import { isObj, parseJson } from "./json";
 import { LANGS, type Lang, highlightSnippet, snippet } from "./snippets";
+import { dataTab, openRow, resetDataView } from "./labeling";
 
 const svgNS = "http://www.w3.org/2000/svg";
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -69,7 +70,9 @@ const S = {
   progress: 0,
   opts: { rows: 300, epochs: 30, lr: 0.005, validation: 0.2, spanEpochs: 8 },
   encoding: [0, 0] as [number, number],
-  /** Unapplied edits in the "Questions & data" tab. */
+  /** The data shown came from this browser's saved edits, not the sample files. */
+  restored: false,
+  /** Unapplied edits in the JSON view of "Training data". */
   snippetLang: "ts" as Lang,
   qDraft: undefined as string | undefined,
   rowsDraft: undefined as string | undefined,
@@ -117,13 +120,40 @@ async function boot() {
   }
 }
 
-async function selectDataset(name: string) {
+// Edits to a dataset (questions + rows) are kept in this browser, per dataset.
+const saveKey = (name: string) => `hunch-pg:data:${name}`;
+let saveTimer = 0;
+function persist() {
+  clearTimeout(saveTimer);
+  const name = S.ds;
+  saveTimer = window.setTimeout(() => {
+    if (!S.task || S.ds !== name) return;
+    try {
+      localStorage.setItem(saveKey(name), JSON.stringify({ v: 1, questions: S.task.questions, rows: S.rows }));
+      S.restored = true;
+    } catch {
+      /* storage full or blocked: edits stay in memory */
+    }
+  }, 300);
+}
+function loadSaved(name: string): { questions: Questions; rows: Example[] } | undefined {
+  try {
+    const v = JSON.parse(localStorage.getItem(saveKey(name)) ?? "null");
+    return v && v.v === 1 && v.questions && Array.isArray(v.rows) ? v : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function selectDataset(name: string, fresh = false) {
   S.ds = name;
   S.response = undefined;
   S.expected = undefined;
   S.error = "";
   S.qDraft = S.rowsDraft = undefined;
   resetEditorViews();
+  resetDataView();
+  if (fresh) localStorage.removeItem(saveKey(name));
   if (S.trainedFor && S.trainedFor !== name) {
     S.report = undefined;
     S.curves = {};
@@ -140,6 +170,12 @@ async function selectDataset(name: string) {
     ]);
     S.task = task;
     S.rows = data.trim().split("\n").map((l) => JSON.parse(l));
+  }
+  const saved = loadSaved(name);
+  S.restored = !!saved;
+  if (saved) {
+    S.task!.questions = saved.questions;
+    S.rows = saved.rows;
   }
   pickExample(0);
   render();
@@ -497,7 +533,7 @@ function tabTry(): HTMLElement {
     h(
       "div",
       { class: "pane" },
-      h("div", { class: "row", style: { marginTop: 0, marginBottom: "12px" } }, h("h3", { style: { margin: 0 } }, "Answers"), res && h("span", { class: `which ${S.askTuned ? "trained" : ""}` }, S.askTuned ? "trained heads" : "zero-shot"), res && h("span", { class: "muted" }, `${S.askMs.toFixed(0)} ms, ${res.usage.input_tokens} tokens`)),
+      h("div", { class: "row", style: { marginTop: 0, marginBottom: "12px" } }, h("h3", { style: { margin: 0 } }, "Answers"), res && h("span", { class: `which ${S.askTuned ? "trained" : ""}` }, S.askTuned ? "trained heads" : "zero-shot"), res && h("span", { class: "muted" }, `${S.askMs.toFixed(0)} ms, ${res.usage.input_tokens} tokens`), res && h("span", { class: "je-sp" }), res && h("button", { class: "btn ghost sm", title: "Save this state as a training row; the model's answers become guesses you confirm or fix", onclick: addToTrainingData }, S.rows.some((r) => JSON.stringify(r.state) === JSON.stringify(parseInput())) ? "Open in training data" : "+ Add to training data")),
       res
         ? h("div", {}, Object.entries(res.answers).map(([k, a]) => renderAnswer(k, q[k], a, qWarn.get(k))), h("details", { class: "raw" }, h("summary", {}, "Raw response (Jev-compatible JSON)"), jsonBlock(JSON.stringify(res, null, 2))))
         : h("div", { class: "empty" }, S.info ? "Ask to see answers." : "Load a model to start."),
@@ -600,7 +636,7 @@ function tabTrain(): HTMLElement {
   );
 }
 
-function tabData(): HTMLElement {
+function jsonDataView(): HTMLElement {
   const t = S.task!;
   S.qDraft ??= JSON.stringify(t.questions, null, 2);
   S.rowsDraft ??= S.rows.map((r) => JSON.stringify(r)).join("\n");
@@ -658,10 +694,10 @@ function tabData(): HTMLElement {
     S.response = undefined;
     call({ type: "reset" });
     err.textContent = "";
-    S.tab = "try";
+    persist();
+    resetDataView();
     pickExample(0);
     render();
-    ask();
   };
   const reset = () => {
     S.qDraft = S.rowsDraft = undefined;
@@ -673,30 +709,64 @@ function tabData(): HTMLElement {
   return h(
     "div",
     {},
-    h(
-      "div",
-      { class: "explain" },
-      h("p", {}, h("b", {}, "Questions are the form; rows are filled-in copies of it."), " Each row's ", h("code", {}, "state"), " is the input and its ", h("code", {}, "answers"), " are the correct labels, keyed by question name. A row only says ", h("code", {}, '"team": "payments"'), "; the questions say what that means:"),
-      h(
-        "ul",
-        {},
-        h("li", {}, h("b", {}, "The kind of answer."), " noul (yes/no), choice, score or spans decides what each question outputs."),
-        h("li", {}, h("b", {}, "Every allowed option,"), " including ones no row happens to use, and the order of score levels."),
-        h("li", {}, h("b", {}, "The meaning, in words."), " Instructions and descriptions are what the model reads to answer before any training (the zero-shot column on Train)."),
-        h("li", {}, h("b", {}, "The contract for later."), " New states arrive without answers, so you ask with the same questions; they are saved with the trained model."),
-      ),
-    ),
     h("div", { class: "split data-split" }, h("div", { class: "pane" }, qEd.el), h("div", { class: "pane" }, rowsEd.el)),
     h(
       "div",
       { class: "row" },
-      h("button", { class: "btn", onclick: apply }, "Use these questions and rows"),
+      h("button", { class: "btn", onclick: apply }, "Apply JSON edits"),
       h("button", { class: "btn ghost", onclick: reset }, "Discard edits"),
-      h("span", { class: "muted" }, 'Each row is {"state": …, "answers": {…}}. Spans can be {label, start, end} with JS string offsets, or {label, text}.'),
+      h("span", { class: "muted" }, 'Bulk-edit as JSON, then apply. Each row is {"state": …, "answers": {…}}; spans are {label, start, end} (JS string offsets) or {label, text}.'),
     ),
     err,
     h("div", { class: "pane", style: { marginTop: "18px" } }, h("h3", {}, `First ${preview.length} of ${S.rows.length} rows`), h("table", { class: "data" }, h("tr", {}, h("th", {}, "state"), h("th", {}, "answers")), preview)),
   );
+}
+
+function tabData(): HTMLElement {
+  const t = S.task!;
+  return dataTab({
+    taskName: t.name,
+    questions: () => S.task!.questions,
+    rows: () => S.rows,
+    setQuestions: (q) => {
+      S.task!.questions = q;
+      S.qDraft = undefined;
+      persist();
+    },
+    setRows: (r) => {
+      S.rows = r;
+      S.rowsDraft = undefined;
+      persist();
+    },
+    changed: () => {
+      S.rowsDraft = undefined;
+      persist();
+    },
+    render,
+    canSuggest: () => !!S.info,
+    suggest: async (state) => (await call({ type: "ask", questions: S.task!.questions, state, useTuned: S.useTuned })).res,
+    jsonView: jsonDataView,
+    restored: S.restored,
+    reset: () => selectDataset(S.ds, true),
+  });
+}
+
+/** Try it → Training data: the current state becomes a row, with the model's answers as guesses to confirm. */
+function addToTrainingData() {
+  if (!S.task) return;
+  const state = parseInput();
+  const key = JSON.stringify(state);
+  let i = S.rows.findIndex((r) => JSON.stringify(r.state) === key);
+  if (i < 0) {
+    S.rows.push({ state: state as Example["state"], answers: {} });
+    i = S.rows.length - 1;
+    S.rowsDraft = undefined;
+    persist();
+  }
+  openRow(i, state, S.response, S.task.questions);
+  S.tab = "data";
+  render();
+  window.scrollTo({ top: 0 });
 }
 
 function render() {
@@ -756,7 +826,7 @@ function renderPage() {
             "div",
             {},
             h("div", { class: "head" }, h("h1", {}, t.title), h("p", {}, t.description)),
-            h("div", { class: "tabs", role: "tablist" }, (["try", "train", "data"] as const).map((k) => h("button", { role: "tab", "aria-selected": S.tab === k, onclick: () => { S.tab = k; render(); } }, { try: "Try it", train: "Train", data: "Questions & data" }[k]))),
+            h("div", { class: "tabs", role: "tablist" }, (["try", "train", "data"] as const).map((k) => h("button", { role: "tab", "aria-selected": S.tab === k, onclick: () => { S.tab = k; render(); } }, { try: "Try it", train: "Train", data: "Training data" }[k]))),
             S.error && h("div", { class: "error", style: { marginBottom: "12px" } }, S.error),
             S.tab === "try" ? tabTry() : S.tab === "train" ? tabTrain() : tabData(),
           ),
