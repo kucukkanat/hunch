@@ -1,0 +1,27 @@
+/* ---------- field roles: shared (legend, tooltip, linked names) ---------- */
+:root {
+  --role-fixed: #18243a;
+  --role-name: #b0306a;
+  --role-name-bg: #fdeef4;
+  --role-content: #0f7a50;
+}
+.role-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); align-items: center; }
+.role-legend .rl { display: inline-flex; align-items: center; gap: 5px; }
+.role-legend .rl small { color: var(--ink-3); }
+.role-legend .rl i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.role-legend .rl.fixed i { background: var(--role-fixed); }
+.role-legend .rl.name i { background: var(--role-name); }
+.role-legend .rl.content i { background: var(--role-content); }
+
+.role-tip { position: fixed; z-index: 1000; display: none; max-width: 320px; background: var(--sheet); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 28px rgba(24, 36, 58, .18); font-size: 12.5px; pointer-events: none; overflow: hidden; }
+.role-tip .rt-head { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-weight: 600; color: #fff; background: var(--role-fixed); }
+.role-tip .rt-head.name { background: var(--role-name); }
+.role-tip .rt-head.content { background: var(--role-content); }
+.role-tip .rt-head.enum { background: #2c46f0; }
+.role-tip .rt-head code { font: 600 12px var(--mono); background: rgba(255, 255, 255, .18); padding: 0 5px; border-radius: 3px; }
+.role-tip .rt-head small { margin-left: auto; font-weight: 400; opacity: .85; }
+.role-tip .rt-body { padding: 8px 10px; line-height: 1.45; color: var(--ink-2); }
+.role-tip .rt-extra { padding: 0 10px 8px; color: var(--ink-3); font-size: 12px; }
+
+/* every element showing the same linked name lights up together */
+.link-on { background: var(--role-name-bg) !important; outline: 1.5px solid var(--role-name); outline-offset: 1px; border-radius: 3px; }

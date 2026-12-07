@@ -1,4 +1,8 @@
 import "./style.css";
+import "./roles.css";
+import "./roles-raw.css";
+import "./roles-tree.css";
+import "./anatomy.css";
 import type { Answer, DecisionResponse, Metrics, Progress, Questions, TrainReport, ModelInfo, Example, Span } from "hunch";
 
 import { h, type Child } from "./dom";
@@ -665,6 +669,8 @@ function jsonDataView(): HTMLElement {
   const err = h("div", { class: "error" });
   const rowsEd = jsonEditor({
     id: "rows",
+    roles: "rows",
+    roleCtx: () => ({ questions: questions() }),
     kind: "jsonl",
     text: S.rowsDraft,
     label: "Labeled rows (JSONL)",
@@ -680,6 +686,8 @@ function jsonDataView(): HTMLElement {
   });
   const qEd = jsonEditor({
     id: "questions",
+    roles: "questions",
+    roleCtx: () => ({ questions: questions() }),
     kind: "json",
     text: S.qDraft,
     label: "Questions",

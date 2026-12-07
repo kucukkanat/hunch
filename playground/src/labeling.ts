@@ -915,6 +915,12 @@ export function dataTab(ctx: DataCtx): HTMLElement {
     const err = h("div", { class: "error" });
     const ed = jsonEditor({
       id: "question-dialog",
+      roles: "question",
+      roleCtx: () => {
+        let v: unknown;
+        try { v = JSON.parse(draft); } catch { v = undefined; }
+        return { qname: nameIn.value.trim() || qName, questions: { [nameIn.value.trim() || qName]: v } };
+      },
       kind: "json",
       text: draft,
       label: "Definition",

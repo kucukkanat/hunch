@@ -5,6 +5,7 @@
 // Kinds: "json" (one value), "jsonl" (one value per line), "state" (plain text or JSON).
 // ---------------------------------------------------------------------------------------------
 import { h, type Child } from "./dom";
+import type { RoleCtx, RoleDoc } from "./roles";
 import { type DomainIssue, type Issue, type Loc, type Deco, define, esc, highlightLine, isObj, parentPtr, parseJson, parseJsonl, ptr, unptr } from "./json";
 
 export type Mode = "raw" | "object";
@@ -31,6 +32,10 @@ export interface EditorOptions {
   onKeydown?: (e: KeyboardEvent) => void;
   maxHeight?: string;
   minHeight?: string;
+  /** Field roles (fixed keyword / your name / your content): which document this editor shows. */
+  roles?: RoleDoc;
+  /** Context for roles: the current questions, and the question name for doc "question". */
+  roleCtx?: () => RoleCtx;
 }
 
 export interface EditorHandle {
