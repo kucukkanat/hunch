@@ -168,3 +168,38 @@ fn parity_cpu() {
 fn parity_wgpu() {
     check(Device::wgpu(Default::default()));
 }
+
+/// Embeddings (probe pool) against the float32 reference, at full depth and a sliced depth.
+fn check_embed(device: Device) {
+    let dir = cache();
+    let (Some(consts), Ok(golden)) = (golden("consts"), std::fs::read_to_string(dir.join("golden/embed.json"))) else {
+        eprintln!("skipping: no golden/embed.json");
+        return;
+    };
+    let ck = Checkpoint::open(&dir.join("checkpoints/needle3.safetensors")).unwrap();
+    let p1: Vec<i32> = consts.tensors["hada_perm1"].data.iter().map(|&x| x as i32).collect();
+    let p2: Vec<i32> = consts.tensors["hada_perm2"].data.iter().map(|&x| x as i32).collect();
+    let model = Needle::load(&ck, (&p1, &p2), &device).unwrap();
+    let cases: Vec<serde_json::Value> = serde_json::from_str(&golden).unwrap();
+    for c in cases {
+        let ids: Vec<u32> = c["ids"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap() as u32).collect();
+        let want: Vec<f32> = c["embedding"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap() as f32).collect();
+        let depth = c["depth"].as_u64().unwrap() as usize;
+        let got = model.embed(&ids, depth).unwrap();
+        let cos: f32 = got.iter().zip(&want).map(|(a, b)| a * b).sum();
+        let err = rel_err(&got, &want);
+        println!("embed {:?} depth {depth}: cos {cos:.6}, rel {err:.2e}", c["text"]);
+        assert!(err < 1e-3, "embedding drift {err}");
+    }
+}
+
+#[test]
+fn embed_cpu() {
+    check_embed(Device::flex());
+}
+
+#[cfg(feature = "wgpu")]
+#[test]
+fn embed_wgpu() {
+    check_embed(Device::wgpu(Default::default()));
+}

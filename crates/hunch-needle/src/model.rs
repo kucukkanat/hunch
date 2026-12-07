@@ -104,6 +104,15 @@ struct Layer {
     mhc: Mhc,
 }
 
+/// Attention pooling over the embedding row and every block's hidden state.
+struct ProbeHead {
+    /// `[L + 1, k, d]`, `[L + 1, k]`, `[q, d]`, `[q, L + 1, k]` on the host; rows are sliced per depth.
+    probes: HostTensor,
+    gain: HostTensor,
+    query: HostTensor,
+    row_bias: HostTensor,
+}
+
 struct Engram {
     /// `[tables * slots, sub_dim]`, kept on the host in f16: it is only ever read row by row,
     /// so the fetched rows are uploaded per step instead of holding 57 MB per site on the GPU.
@@ -127,6 +136,8 @@ pub struct Needle {
     lane_offsets: Vec<(Tensor<1>, Tensor<1>)>,
     /// Both permutations as floats `[2, n]`, for the fused kernel.
     perms_f: Tensor<2>,
+    /// Probe-pool head (`confidence_head` in the checkpoint), used for embeddings.
+    probe: Option<ProbeHead>,
     /// Use the custom CubeCL kernels (any non-Flex device when built with `wgpu`).
     fused: bool,
 }
@@ -289,6 +300,10 @@ impl Needle {
                 Tensor::from_data(TensorData::new(v, [2, n]), dev)
             },
             fused,
+            probe: match (g("confidence_head/probes"), g("confidence_head/gain"), g("confidence_head/query"), g("confidence_head/row_bias")) {
+                (Ok(p), Ok(gn), Ok(q), Ok(rb)) => Some(ProbeHead { probes: p.clone(), gain: gn.clone(), query: q.clone(), row_bias: rb.clone() }),
+                _ => None,
+            },
             lane_offsets: (0..cfg.mhc_lanes)
                 .map(|lane| {
                     let onehot: Vec<f32> = (0..cfg.mhc_lanes).map(|i| if i == lane { 1.0 } else { 0.0 }).collect();
@@ -315,6 +330,62 @@ impl Needle {
     pub fn trace(&self, tokens: &[u32], depth: usize) -> Trace {
         let mut state = self.new_state(depth, tokens.len());
         self.extend(&mut state, tokens, tokens.len(), Output::Trace)
+    }
+
+    /// Text embedding: the probe pool over the embedding row and every block's lane-mean hidden
+    /// state, for `[BOS] + text` ids, L2-normalised. `3072` floats (`queries * d_model`).
+    pub fn embed(&self, ids: &[u32], depth: usize) -> Option<Vec<f32>> {
+        let head = self.probe.as_ref()?;
+        let tr = self.trace(ids, depth);
+        let layers = ladder_layers(self.config.num_layers, depth);
+        let v = self.probe_pool(head, &tr, &layers, None);
+        let v = v.into_data().convert::<f32>().into_vec::<f32>().unwrap();
+        let n = v.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-12);
+        Some(v.into_iter().map(|x| x / n).collect())
+    }
+
+    /// `probe_pool` from the reference: per row, `k` probes attend over positions; then `q`
+    /// queries attend over all `rows * k` pooled vectors. Returns `[q * d]`.
+    fn probe_pool(&self, h: &ProbeHead, tr: &Trace, layers: &[usize], keep: Option<&[f32]>) -> Tensor<1> {
+        let dev = &self.device;
+        let d = self.config.d_model;
+        let t = tr.input_embeddings.dims()[1];
+        let (rows_total, k, q) = (h.probes.shape[0], h.probes.shape[1], h.query.shape[0]);
+        let rows: Vec<usize> = std::iter::once(0).chain(layers.iter().map(|l| l + 1)).collect();
+        let l1 = rows.len();
+        let pick = |src: &HostTensor, inner: usize| -> Vec<f32> {
+            rows.iter().flat_map(|&r| src.data[r * inner..(r + 1) * inner].iter().copied()).collect()
+        };
+        let probes: Tensor<3> = Tensor::from_data(TensorData::new(pick(&h.probes, k * d), [l1, k, d]), dev);
+        let gain: Tensor<3> = Tensor::from_data(TensorData::new(pick(&h.gain, k), [l1, k, 1]), dev);
+        let query: Tensor<2> = Tensor::from_data(TensorData::new(h.query.data.clone(), [q, d]), dev);
+        // row_bias [q, L+1, k] -> [q, l1 * k] for the selected rows.
+        let mut rb = Vec::with_capacity(q * l1 * k);
+        for qi in 0..q {
+            for &r in &rows {
+                let off = (qi * rows_total + r) * k;
+                rb.extend_from_slice(&h.row_bias.data[off..off + k]);
+            }
+        }
+        let row_bias: Tensor<2> = Tensor::from_data(TensorData::new(rb, [q, l1 * k]), dev);
+
+        // cells [l1, T, d]
+        let cells: Vec<Tensor<3>> = std::iter::once(tr.input_embeddings.clone())
+            .chain(tr.layer_hidden.iter().cloned())
+            .map(|c| c.reshape([1, t, d]))
+            .collect();
+        let cells = Tensor::cat(cells, 0);
+        let scale = (d as f32).sqrt();
+        let mut scores = probes.matmul(cells.clone().swap_dims(1, 2)).div_scalar(scale); // [l1, k, T]
+        if let Some(keep) = keep {
+            let bias: Vec<f32> = keep.iter().map(|&x| if x > 0.0 { 0.0 } else { MASKED }).collect();
+            scores = scores + Tensor::<1>::from_data(TensorData::new(bias, [t]), dev).unsqueeze::<3>();
+        }
+        let r = softmax(scores, 2).matmul(cells); // [l1, k, d]
+        let r = rms_unit(r) * gain;
+        let r = r.reshape([l1 * k, d]);
+        let u = query.matmul(r.clone().transpose()).div_scalar(scale) + row_bias; // [q, l1*k]
+        softmax(u, 1).matmul(r).reshape([q * d])
     }
 
     /// Empty decode state for up to `capacity` tokens at the given depth.
