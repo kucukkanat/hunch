@@ -136,6 +136,7 @@ pub struct Needle {
     /// Per lane: the mHC read/write offsets (`8 * onehot - 4`, `-4 * (1 - onehot)`).
     lane_offsets: Vec<(Tensor<1>, Tensor<1>)>,
     /// Both permutations as floats `[2, n]`, for the fused kernel.
+    #[cfg_attr(not(feature = "wgpu"), allow(dead_code))]
     perms_f: Tensor<2>,
     /// Probe-pool head (`confidence_head` in the checkpoint), used for embeddings.
     probe: Option<ProbeHead>,
@@ -359,7 +360,7 @@ impl Needle {
         let tr = self.trace(ids, depth);
         let layers = ladder_layers(self.config.num_layers, depth);
         let v = self.probe_pool(head, &tr, &layers, None);
-        let v = v.into_data().convert::<f32>().into_vec::<f32>().unwrap();
+        let v = v.into_data().convert::<f32>().try_to_vec::<f32>().unwrap();
         let n = v.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-12);
         Some(v.into_iter().map(|x| x / n).collect())
     }

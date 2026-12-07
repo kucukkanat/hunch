@@ -75,5 +75,5 @@ fn main() {
 
 fn argmax(logits: Tensor<3>) -> u32 {
     let v = logits.dims()[2];
-    logits.reshape([v]).argmax(0).into_data().convert::<i64>().into_vec::<i64>().unwrap()[0] as u32
+    logits.reshape([v]).argmax(0).into_data().convert::<i64>().try_to_vec::<i64>().unwrap()[0] as u32
 }

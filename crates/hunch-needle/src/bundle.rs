@@ -188,6 +188,32 @@ impl Bundle {
         Ok(Self { meta, config, weights, tokenizer, adapter })
     }
 
+    /// Copy `original` with new metadata and adapter, keeping its weights byte for byte (no
+    /// dequantisation). An empty `adapter` removes any adapter.
+    pub fn rewrite(original: &[u8], meta: &Map<String, Value>, adapter: &[(String, Vec<usize>, Vec<f32>)]) -> Result<Vec<u8>> {
+        let (_, md) = SafeTensors::read_metadata(original)?;
+        let mut header = md.metadata().clone().unwrap_or_default();
+        let mut m = meta.clone();
+        m.insert("format".into(), json!(FORMAT));
+        // Keep the quantisation table of the original weights.
+        if let Some(q) = header.get("hunch").and_then(|h| serde_json::from_str::<Map<String, Value>>(h).ok()).and_then(|h| h.get("quant").cloned()) {
+            m.insert("quant".into(), q);
+        }
+        header.insert("hunch".into(), serde_json::to_string(&m)?);
+        let st = SafeTensors::deserialize(original)?;
+        let adapter_bytes: Vec<(String, Vec<usize>, Vec<u8>)> =
+            adapter.iter().map(|(n, s, d)| (format!("{ADAPTER_PREFIX}{n}"), s.clone(), f16_bytes(d))).collect();
+        let mut views: Vec<(String, TensorView)> = st
+            .tensors()
+            .into_iter()
+            .filter(|(n, _)| !n.starts_with(ADAPTER_PREFIX))
+            .collect();
+        for (n, s, b) in &adapter_bytes {
+            views.push((n.clone(), TensorView::new(Dtype::F16, s.clone(), b).map_err(|e| Error::Format(e.to_string()))?));
+        }
+        Ok(safetensors::serialize(views, Some(header))?)
+    }
+
     /// Metadata only, without decoding tensors.
     pub fn read_meta(bytes: &[u8]) -> Result<Map<String, Value>> {
         let (_, md) = SafeTensors::read_metadata(bytes)?;

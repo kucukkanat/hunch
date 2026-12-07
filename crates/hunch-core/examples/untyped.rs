@@ -1,12 +1,12 @@
 //! Raw Jev requests, batches and error codes.
 //!
-//! cargo run --release -p hunch-core --example untyped -- models/hunch-small.hunch
+//! cargo run --release -p hunch-core --example untyped -- needle.hunch
 use hunch_core::{serde_json::json, DecisionRequest, Model};
 
 fn main() -> hunch_core::Result<()> {
     let path = std::env::args()
         .nth(1)
-        .unwrap_or_else(|| "models/hunch-small.hunch".into());
+        .unwrap_or_else(|| "needle.hunch".into());
     let model = Model::from_bytes(&std::fs::read(path)?)?;
 
     let req: DecisionRequest = hunch_core::serde_json::from_value(json!({

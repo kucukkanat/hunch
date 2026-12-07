@@ -33,7 +33,7 @@ fn golden(name: &str) -> Option<Checkpoint> {
 const CFG: &str = r#"{"vocab_size":8192,"d_model":768,"num_heads":12,"num_kv_heads":2,"num_layers":20,"qk_head_dim":48,"v_head_dim":64,"max_seq_len":8192,"engram_slots":18432,"engram_layers":[3,7,11,15,19],"sliding_window":1024,"global_layers":[4,9,14,19],"mhc_lanes":4,"qkv_conv_taps":3}"#;
 
 fn host<const D: usize>(t: Tensor<D>) -> Vec<f32> {
-    t.into_data().convert::<f32>().into_vec::<f32>().unwrap()
+    t.into_data().convert::<f32>().try_to_vec::<f32>().unwrap()
 }
 
 /// Max |a - b| relative to max |b|.

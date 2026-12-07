@@ -9,7 +9,7 @@ use hunch_needle::{Checkpoint, Needle};
 use std::path::PathBuf;
 
 fn host(t: Tensor<3>) -> Vec<f32> {
-    t.into_data().convert::<f32>().into_vec::<f32>().unwrap()
+    t.into_data().convert::<f32>().try_to_vec::<f32>().unwrap()
 }
 
 #[test]

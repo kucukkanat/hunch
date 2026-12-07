@@ -1,27 +1,24 @@
 //! # hunch-core
 //!
-//! Tiny models for typed decisions (Jev-compatible) and entity extraction.
-//! Runs on CPU natively and in WASM; trains small heads on top of a frozen encoder.
+//! Typed questions (Jev-compatible decisions and entity spans), tool calling and embeddings on
+//! Cactus Compute's Needle 3, post-trained on your own data with LoRA. Runs natively and in
+//! WASM, on CPU or WebGPU. The model engine lives in `hunch-needle`.
 
 pub mod api;
-pub mod bert;
-pub mod bundle;
-pub mod convert;
 pub mod error;
-pub mod heads;
 pub mod metrics;
 pub mod model;
 pub mod schema;
-pub mod tokenizer;
+pub mod task;
 pub mod train;
 pub mod typed;
 pub mod util;
 
 pub use api::{Answer, DecisionRequest, DecisionResponse, Kind, Question, Span, Usage, Warning};
-pub use bundle::{Bundle, Header, Quant};
 pub use error::{HunchError, Result};
-pub use model::Model;
-
+pub use hunch_needle;
+pub use hunch_needle::bundle::{Bundle, Quant};
+pub use model::{DecodeOptions, Model, TaskRecord, ToolRequest, ToolResponse};
 pub use train::{Example, Progress, TrainOptions, TrainReport};
 
 #[cfg(feature = "derive")]

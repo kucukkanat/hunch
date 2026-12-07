@@ -28,7 +28,7 @@ fn example(tok: &Tokenizer, query: &str, city: &str) -> Example {
 }
 
 fn scalar(t: Tensor<1>) -> f32 {
-    t.inner().into_data().convert::<f32>().into_vec::<f32>().unwrap()[0]
+    t.inner().into_data().convert::<f32>().try_to_vec::<f32>().unwrap()[0]
 }
 
 #[test]
@@ -57,7 +57,7 @@ fn gradients_match_finite_differences() {
     // layer 0's q_proj A and B, and layer 19's out_proj A and B.
     let mut checks = Vec::new();
     for pi in [0usize, 5, 14, 19] {
-        let g = leaves[pi].grad(&grads).unwrap().into_data().convert::<f32>().into_vec::<f32>().unwrap();
+        let g = leaves[pi].grad(&grads).unwrap().into_data().convert::<f32>().try_to_vec::<f32>().unwrap();
         let mut idx: Vec<usize> = (0..g.len()).collect();
         idx.sort_by(|&a, &b| g[b].abs().partial_cmp(&g[a].abs()).unwrap());
         checks.extend(idx[..2].iter().map(|&c| (pi, c, g[c])));
@@ -67,7 +67,7 @@ fn gradients_match_finite_differences() {
         let mut f = |delta: f32| {
             let mut q = p.clone();
             let [r, c] = q[pi].dims();
-            let mut v = q[pi].clone().into_data().convert::<f32>().into_vec::<f32>().unwrap();
+            let mut v = q[pi].clone().into_data().convert::<f32>().try_to_vec::<f32>().unwrap();
             v[coord] += delta;
             q[pi] = Tensor::from_data(TensorData::new(v, [r, c]), &device);
             let mut a = ad.clone();
@@ -112,9 +112,9 @@ fn loss_falls_on(device: Device) {
     // Merging the adapter must not change the outputs.
     let ex = &data[0];
     let ids: Vec<u32> = ex.prompt.iter().chain(&ex.target).copied().collect();
-    let a = model.forward(&ids, 4).into_data().convert::<f32>().into_vec::<f32>().unwrap();
+    let a = model.forward(&ids, 4).into_data().convert::<f32>().try_to_vec::<f32>().unwrap();
     model.merge_adapter();
-    let b = model.forward(&ids, 4).into_data().convert::<f32>().into_vec::<f32>().unwrap();
+    let b = model.forward(&ids, 4).into_data().convert::<f32>().try_to_vec::<f32>().unwrap();
     let err = a.iter().zip(&b).fold(0f32, |m, (x, y)| m.max((x - y).abs()));
     println!("merge max abs diff {err:.2e}");
     assert!(err < 1e-2);

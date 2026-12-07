@@ -74,7 +74,7 @@ impl Adapter {
                 for (ab, x) in [("a", &lora.a[i]), ("b", &lora.b[i])] {
                     let x = x.clone().inner();
                     let shape = x.dims().to_vec();
-                    out.push((format!("layers.{l}.{t}.{ab}"), shape, x.into_data().convert::<f32>().into_vec::<f32>().unwrap()));
+                    out.push((format!("layers.{l}.{t}.{ab}"), shape, x.into_data().convert::<f32>().try_to_vec::<f32>().unwrap()));
                 }
             }
         }

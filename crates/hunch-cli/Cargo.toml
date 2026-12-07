@@ -10,9 +10,14 @@ path = "src/main.rs"
 
 [dependencies]
 hunch-core = { path = "../hunch-core" }
+burn.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 clap = { version = "4", features = ["derive"] }
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal"] }
 ureq = { version = "3", features = ["json"] }
+
+[features]
+default = ["wgpu"]
+wgpu = ["hunch-core/wgpu"]

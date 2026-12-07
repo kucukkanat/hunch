@@ -1,6 +1,6 @@
 //! Typed tasks with derive macros.
 //!
-//! cargo run --release -p hunch-core --example typed -- models/hunch-small.hunch
+//! cargo run --release -p hunch-core --example typed -- needle.hunch
 use hunch_core::{serde_json::json, Choice, Model, Noul, Score, Spans, Task};
 
 #[derive(Choice, Debug, PartialEq)]
@@ -40,7 +40,7 @@ struct Triage {
 fn main() -> hunch_core::Result<()> {
     let path = std::env::args()
         .nth(1)
-        .unwrap_or_else(|| "models/hunch-small.hunch".into());
+        .unwrap_or_else(|| "needle.hunch".into());
     let model = Model::from_bytes(&std::fs::read(path)?)?;
 
     let state = json!({ "subject": "Card declined", "body": "Hi, Ana here. My card is declined every time and I cannot finish my order." });

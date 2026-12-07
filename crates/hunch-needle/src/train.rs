@@ -96,7 +96,7 @@ fn truncate(ex: &Example, max_len: usize) -> (&[u32], &[u32]) {
 }
 
 fn scalar(t: Tensor<1>) -> f32 {
-    t.inner().into_data().convert::<f32>().into_vec::<f32>().unwrap()[0]
+    t.inner().into_data().convert::<f32>().try_to_vec::<f32>().unwrap()[0]
 }
 
 /// Learning rate at `step` (0-based) of `total`: linear warmup then cosine decay to 0.
