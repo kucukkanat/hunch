@@ -1,32 +1,13 @@
 import "./style.css";
 import type { Answer, DecisionResponse, Metrics, Progress, Questions, TrainReport, ModelInfo, Example, Span } from "hunch";
 
-// ---------------------------------------------------------------------------------------------
-// tiny DOM helper
-// ---------------------------------------------------------------------------------------------
-type Child = Node | string | number | null | undefined | false | Child[];
-function h(tag: string, attrs: Record<string, unknown> = {}, ...children: Child[]): HTMLElement {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v === undefined || v === null || v === false) continue;
-    if (k.startsWith("on")) el.addEventListener(k.slice(2), v as EventListener);
-    else if (k === "style" && typeof v === "object") {
-      for (const [sk, sv] of Object.entries(v as Record<string, string>)) {
-        if (sk.startsWith("--")) el.style.setProperty(sk, sv);
-        else (el.style as unknown as Record<string, string>)[sk] = sv;
-      }
-    }
-    else el.setAttribute(k, v === true && !k.startsWith("aria-") ? "" : String(v));
-  }
-  const add = (c: Child) => {
-    if (c === null || c === undefined || c === false) return;
-    if (Array.isArray(c)) c.forEach(add);
-    else el.append(c instanceof Node ? c : String(c));
-  };
-  children.forEach(add);
-  return el;
-}
+import { h, type Child } from "./dom";
+import { jsonBlock, jsonEditor, resetEditorViews } from "./json-editor";
+import { lintQuestions, lintRows, suggestQuestionKey, suggestQuestionValue, suggestRowKey, suggestRowValue } from "./lint";
+import { isObj, parseJson } from "./json";
+
 const svgNS = "http://www.w3.org/2000/svg";
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const fmt = (x: number | undefined, d = 2) => (x === undefined ? "–" : x.toFixed(d));
 
@@ -87,6 +68,9 @@ const S = {
   progress: 0,
   opts: { rows: 300, epochs: 30, lr: 0.005, validation: 0.2, spanEpochs: 8 },
   encoding: [0, 0] as [number, number],
+  /** Unapplied edits in the "Questions & data" tab. */
+  qDraft: undefined as string | undefined,
+  rowsDraft: undefined as string | undefined,
 };
 
 const CUSTOM: Task = {
@@ -136,6 +120,8 @@ async function selectDataset(name: string) {
   S.response = undefined;
   S.expected = undefined;
   S.error = "";
+  S.qDraft = S.rowsDraft = undefined;
+  resetEditorViews();
   if (S.trainedFor && S.trainedFor !== name) {
     S.report = undefined;
     S.curves = {};
@@ -479,8 +465,21 @@ function tabTry(): HTMLElement {
     h(
       "div",
       { class: "pane" },
-      h("label", { class: "field", for: "state" }, "State: plain text, or JSON for structured input"),
-      h("textarea", { id: "state", rows: 12, class: S.input.trim().startsWith("{") ? "code" : "", oninput: (e: Event) => (S.input = (e.target as HTMLTextAreaElement).value), onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { S.expected = undefined; ask(); } } }, S.input),
+      jsonEditor({
+        id: "state",
+        kind: "state",
+        text: S.input,
+        label: "State: plain text, or JSON for structured input",
+        minHeight: "240px",
+        onChange: (t) => (S.input = t),
+        onKeydown: (e) => {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            S.expected = undefined;
+            ask();
+          }
+        },
+      }).el,
       h(
         "div",
         { class: "row" },
@@ -495,7 +494,7 @@ function tabTry(): HTMLElement {
       { class: "pane" },
       h("div", { class: "row", style: { marginTop: 0, marginBottom: "12px" } }, h("h3", { style: { margin: 0 } }, "Answers"), res && h("span", { class: `which ${S.askTuned ? "trained" : ""}` }, S.askTuned ? "trained heads" : "zero-shot"), res && h("span", { class: "muted" }, `${S.askMs.toFixed(0)} ms, ${res.usage.input_tokens} tokens`)),
       res
-        ? h("div", {}, Object.entries(res.answers).map(([k, a]) => renderAnswer(k, q[k], a, qWarn.get(k))), h("details", { class: "raw" }, h("summary", {}, "Raw response (Jev-compatible JSON)"), h("pre", {}, JSON.stringify(res, null, 2))))
+        ? h("div", {}, Object.entries(res.answers).map(([k, a]) => renderAnswer(k, q[k], a, qWarn.get(k))), h("details", { class: "raw" }, h("summary", {}, "Raw response (Jev-compatible JSON)"), jsonBlock(JSON.stringify(res, null, 2))))
         : h("div", { class: "empty" }, S.info ? "Ask to see answers." : "Load a model to start."),
     ),
   );
@@ -523,52 +522,109 @@ function tabTrain(): HTMLElement {
 
 function tabData(): HTMLElement {
   const t = S.task!;
-  let qText = JSON.stringify(t.questions, null, 2);
-  let rowsText = S.rows.map((r) => JSON.stringify(r)).join("\n");
+  S.qDraft ??= JSON.stringify(t.questions, null, 2);
+  S.rowsDraft ??= S.rows.map((r) => JSON.stringify(r)).join("\n");
+  /** The questions being edited, if they parse; otherwise the applied ones. */
+  const questions = (): Record<string, unknown> => {
+    const r = parseJson(S.qDraft!);
+    return !r.error && isObj(r.value) ? r.value : (t.questions as Record<string, unknown>);
+  };
   const err = h("div", { class: "error" });
+  const rowsEd = jsonEditor({
+    id: "rows",
+    kind: "jsonl",
+    text: S.rowsDraft,
+    label: "Labeled rows (JSONL)",
+    defaultMode: "raw",
+    maxHeight: "520px",
+    minHeight: "320px",
+    onChange: (x) => (S.rowsDraft = x),
+    lint: (v) => lintRows(v, questions()),
+    summary: (v) => plural((v as unknown[]).length, "row"),
+    suggestValue: (p) => suggestRowValue(p, questions()),
+    suggestKey: (p) => suggestRowKey(p, questions()),
+    newEntry: (p) => (p === "" ? { value: { state: "", answers: {} } } : undefined),
+  });
+  const qEd = jsonEditor({
+    id: "questions",
+    kind: "json",
+    text: S.qDraft,
+    label: "Questions",
+    defaultMode: "object",
+    maxHeight: "520px",
+    minHeight: "320px",
+    onChange: (x) => {
+      S.qDraft = x;
+      rowsEd.relint();
+    },
+    lint: lintQuestions,
+    summary: (v) => plural(Object.keys(v as object).length, "question"),
+    suggestValue: suggestQuestionValue,
+    suggestKey: suggestQuestionKey,
+    newEntry: (p) => (p === "" ? { key: "new_question", value: { type: "choice", instructions: "", criteria: { yes: "", no: "" } } } : undefined),
+  });
   const apply = () => {
-    try {
-      const qs = JSON.parse(qText);
-      const rows = rowsText.trim() ? rowsText.trim().split("\n").map((l, i) => {
-        try {
-          return JSON.parse(l);
-        } catch {
-          throw new Error(`row ${i + 1} is not valid JSON`);
-        }
-      }) : [];
-      t.questions = qs;
-      S.rows = rows;
-      S.report = undefined;
-      S.response = undefined;
-      call({ type: "reset" });
-      err.textContent = "";
-      S.tab = "try";
-      pickExample(0);
-      render();
-      ask();
-    } catch (e) {
-      err.textContent = (e as Error).message;
+    const q = qEd.result();
+    const r = rowsEd.result();
+    const problems = [q.errors && `${q.errors} in the questions`, r.errors && `${r.errors} in the rows`].filter(Boolean);
+    if (problems.length) {
+      err.textContent = `Fix the errors first: ${problems.join(" and ")}.`;
+      return;
     }
+    t.questions = structuredClone(q.value) as Task["questions"];
+    S.rows = structuredClone(r.value) as Example[];
+    S.qDraft = S.rowsDraft = undefined;
+    S.report = undefined;
+    S.response = undefined;
+    call({ type: "reset" });
+    err.textContent = "";
+    S.tab = "try";
+    pickExample(0);
+    render();
+    ask();
+  };
+  const reset = () => {
+    S.qDraft = S.rowsDraft = undefined;
+    render();
   };
   const preview = S.rows.slice(0, 40).map((r) =>
-    h("tr", {}, h("td", { class: "state" }, typeof r.state === "string" ? r.state : h("code", {}, JSON.stringify(r.state))), h("td", {}, h("code", {}, JSON.stringify(r.answers)))),
+    h("tr", {}, h("td", { class: "state" }, typeof r.state === "string" ? r.state : jsonBlock(JSON.stringify(r.state), "code")), h("td", {}, jsonBlock(JSON.stringify(r.answers), "code"))),
   );
   return h(
     "div",
     {},
+    h("div", { class: "split data-split" }, h("div", { class: "pane" }, qEd.el), h("div", { class: "pane" }, rowsEd.el)),
     h(
       "div",
-      { class: "split" },
-      h("div", { class: "pane" }, h("label", { class: "field" }, "Questions (Jev format: noul, choice, score, spans)"), h("textarea", { class: "code", rows: 18, oninput: (e: Event) => (qText = (e.target as HTMLTextAreaElement).value) }, qText)),
-      h("div", { class: "pane" }, h("label", { class: "field" }, "Labeled rows, one JSON object per line: {\"state\": ..., \"answers\": {...}}"), h("textarea", { class: "code", rows: 18, oninput: (e: Event) => (rowsText = (e.target as HTMLTextAreaElement).value) }, rowsText)),
+      { class: "row" },
+      h("button", { class: "btn", onclick: apply }, "Use these questions and rows"),
+      h("button", { class: "btn ghost", onclick: reset }, "Discard edits"),
+      h("span", { class: "muted" }, 'Each row is {"state": …, "answers": {…}}. Spans can be {label, start, end} with JS string offsets, or {label, text}.'),
     ),
-    h("div", { class: "row" }, h("button", { class: "btn", onclick: apply }, "Use these questions and rows"), h("span", { class: "muted" }, "Spans can be {label, start, end} with JS string offsets, or {label, text}.")),
     err,
     h("div", { class: "pane", style: { marginTop: "18px" } }, h("h3", {}, `First ${preview.length} of ${S.rows.length} rows`), h("table", { class: "data" }, h("tr", {}, h("th", {}, "state"), h("th", {}, "answers")), preview)),
   );
 }
 
 function render() {
+  // Rebuilding the page must not steal the caret or scroll position from an editor.
+  const active = document.activeElement as HTMLElement | null;
+  const fk = active?.dataset?.fk;
+  const sel = active instanceof HTMLTextAreaElement ? [active.selectionStart, active.selectionEnd] : undefined;
+  const scrolls = [...document.querySelectorAll<HTMLElement>("[data-sk]")].map((e) => [e.dataset.sk!, e.scrollTop, e.scrollLeft] as const);
+  renderPage();
+  for (const [k, top, left] of scrolls) {
+    const e = document.querySelector<HTMLElement>(`[data-sk="${CSS.escape(k)}"]`);
+    if (e) (e.scrollTop = top), (e.scrollLeft = left);
+  }
+  if (fk) {
+    const e = document.querySelector<HTMLTextAreaElement>(`[data-fk="${CSS.escape(fk)}"]`);
+    e?.focus({ preventScroll: true });
+    if (e && sel) e.setSelectionRange(sel[0], sel[1]);
+  }
+}
+
+function renderPage() {
   const dsList: DatasetEntry[] = [...S.datasets, { name: "custom", title: CUSTOM.title, description: CUSTOM.description, examples: 0 }];
   const tiers = S.models.map((m) =>
     h("button", { "aria-pressed": S.tier === m.tier, disabled: S.loading, onclick: () => loadModel(m.tier), title: m.source }, m.tier, h("small", {}, `${(m.bytes / 1e6).toFixed(0)} MB, ${m.layers} layers`)),

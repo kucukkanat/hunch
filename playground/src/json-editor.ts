@@ -1,0 +1,822 @@
+// ---------------------------------------------------------------------------------------------
+// JSON editor with two views of the same text:
+//   raw:    a textarea over a syntax-highlighted layer, with line numbers, lint and Format
+//   object: a collapsible tree with typed inputs, add / duplicate / remove and key renames
+// Kinds: "json" (one value), "jsonl" (one value per line), "state" (plain text or JSON).
+// ---------------------------------------------------------------------------------------------
+import { h, type Child } from "./dom";
+import { type DomainIssue, type Issue, type Loc, type Deco, define, esc, highlightLine, isObj, parentPtr, parseJson, parseJsonl, ptr, unptr } from "./json";
+
+export type Mode = "raw" | "object";
+export type Kind = "json" | "jsonl" | "state";
+
+export interface EditorOptions {
+  /** Stable id: keeps the chosen view, expanded nodes and focus across re-renders. */
+  id: string;
+  kind: Kind;
+  text: string;
+  onChange: (text: string) => void;
+  label?: Child;
+  defaultMode?: Mode;
+  /** Domain lint run on the parsed value. */
+  lint?: (value: unknown) => DomainIssue[];
+  /** Short description shown when the text is valid, e.g. "640 rows". */
+  summary?: (value: unknown) => string;
+  /** Suggested string values for the node at `path`. */
+  suggestValue?: (path: string) => string[] | undefined;
+  /** Suggested keys for new members of the object at `parent`. */
+  suggestKey?: (parent: string) => string[] | undefined;
+  /** What "+ Add" creates inside the container at `parent` (defaults to a blank copy of a sibling). */
+  newEntry?: (parent: string) => { key?: string; value: unknown } | undefined;
+  onKeydown?: (e: KeyboardEvent) => void;
+  maxHeight?: string;
+  minHeight?: string;
+}
+
+export interface EditorHandle {
+  el: HTMLElement;
+  /** Re-runs lint (e.g. when something the domain lint depends on changed). */
+  relint(): void;
+  /** Error count, whether the text parses, and the parsed value. */
+  result(): { errors: number; syntaxOk: boolean; value: unknown; textMode: boolean };
+}
+
+interface View {
+  mode: Mode;
+  expanded: Set<string>;
+  shown: Map<string, number>;
+}
+const VIEWS = new Map<string, View>();
+const PAGE = 100;
+
+/** Forgets expanded nodes (e.g. when the dataset changes); the chosen views stay. */
+export function resetEditorViews() {
+  for (const v of VIEWS.values()) {
+    v.expanded.clear();
+    v.shown.clear();
+  }
+}
+
+/** A read-only highlighted JSON block. */
+export function jsonBlock(text: string, tag = "pre", cls = "jsonv"): HTMLElement {
+  const el = h(tag, { class: cls });
+  el.innerHTML = text.split("\n").map((l) => highlightLine(l)).join("\n");
+  return el;
+}
+
+interface Analysis {
+  textMode: boolean;
+  syntaxOk: boolean;
+  value: unknown;
+  issues: Issue[];
+  errors: number;
+  warnings: number;
+  summary: string;
+}
+
+const typeOf = (v: unknown) => (v === null ? "null" : Array.isArray(v) ? "array" : typeof v) as "null" | "array" | "object" | "string" | "number" | "boolean";
+const TYPES = ["string", "number", "boolean", "null", "object", "array"] as const;
+const NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
+let uid = 0;
+
+/** Flattens Child values into nodes for append()/replaceChildren(). */
+function nodes(...c: Child[]): Node[] {
+  const out: Node[] = [];
+  const add = (x: Child) => {
+    if (x === null || x === undefined || x === false) return;
+    if (Array.isArray(x)) x.forEach(add);
+    else out.push(x instanceof Node ? x : document.createTextNode(String(x)));
+  };
+  c.forEach(add);
+  return out;
+}
+
+function blank(v: unknown): unknown {
+  switch (typeOf(v)) {
+    case "string": return "";
+    case "number": return 0;
+    case "boolean": return false;
+    case "null": return null;
+    case "array": return [];
+    case "object": return Object.fromEntries(Object.entries(v as object).map(([k, x]) => [k, blank(x)]));
+  }
+  return "";
+}
+
+function convert(v: unknown, to: (typeof TYPES)[number]): unknown {
+  const from = typeOf(v);
+  switch (to) {
+    case "string": return from === "object" || from === "array" ? JSON.stringify(v) : v === null ? "" : String(v);
+    case "number": { const n = Number(v); return Number.isFinite(n) ? n : 0; }
+    case "boolean": return from === "string" ? v === "true" : Boolean(v);
+    case "null": return null;
+    case "array": return from === "object" ? Object.values(v as object) : from === "null" || v === "" ? [] : [v];
+    case "object":
+      if (from === "array") return Object.fromEntries((v as unknown[]).map((x, i) => [String(i), x]));
+      if (from === "string") { const r = parseJson(v as string); if (isObj(r.value)) return r.value; }
+      return {};
+  }
+}
+
+/** "/3/answers/slots/0/label" → "row 4 · answers.slots[0].label" (JSONL) or "answers.slots[0].label". */
+function prettyPath(path: string, jsonl: boolean): string {
+  const segs = unptr(path);
+  let head = "";
+  if (jsonl && segs.length) head = `row ${Number(segs.shift()) + 1}`;
+  const rest = segs.map((s, i) => (/^\d+$/.test(s) ? `[${s}]` : `${i ? "." : ""}${/^[\w$-]+$/.test(s) ? s : JSON.stringify(s)}`)).join("");
+  return [head, rest].filter(Boolean).join(" · ") || "root";
+}
+
+export function jsonEditor(o: EditorOptions): EditorHandle {
+  const view = VIEWS.get(o.id) ?? { mode: o.defaultMode ?? "raw", expanded: new Set(), shown: new Map() };
+  VIEWS.set(o.id, view);
+  let text = o.text;
+  let A = analyze(text);
+  if (view.mode === "object" && (!A.syntaxOk || A.textMode)) view.mode = "raw";
+
+  // ------------------------------------------------------------------ analysis
+  function locate(locs: Map<string, Loc>, d: DomainIssue): [number, number] {
+    let p = d.path;
+    while (p && !locs.has(p)) p = parentPtr(p);
+    const l = locs.get(p);
+    if (!l) return [0, 1];
+    if (p === d.path && d.on === "key" && l.keyStart !== undefined) return [l.keyStart, l.keyEnd!];
+    if (d.on === "open" || p !== d.path) return [l.start, l.start + 1];
+    return [l.start, l.end];
+  }
+
+  function finish(value: unknown, syntax: Issue[], locs: Map<string, Loc> | undefined, textMode: boolean): Analysis {
+    const issues = [...syntax];
+    const syntaxOk = !syntax.some((i) => i.severity === "error");
+    if (syntaxOk && !textMode && o.lint)
+      for (const d of o.lint(value)) {
+        const [start, end] = locs ? locate(locs, d) : [-1, -1];
+        issues.push({ message: d.message, severity: d.severity, start, end, path: d.path });
+      }
+    issues.sort((a, b) => (a.severity === b.severity ? a.start - b.start : a.severity === "error" ? -1 : 1));
+    const errors = issues.filter((i) => i.severity === "error").length;
+    return { textMode, syntaxOk, value, issues, errors, warnings: issues.length - errors, summary: syntaxOk && !textMode && o.summary ? o.summary(value) : "" };
+  }
+
+  function analyze(t: string): Analysis {
+    if (o.kind === "state" && !/^\s*[[{]/.test(t)) return finish(t, [], undefined, true);
+    if (o.kind === "jsonl") {
+      const r = parseJsonl(t);
+      return finish(r.rows, [...r.errors, ...r.warnings], r.locs, false);
+    }
+    const r = parseJson(t);
+    return finish(r.value, r.error ? [r.error, ...r.warnings] : r.warnings, r.locs, false);
+  }
+
+  const serialize = (v: unknown) => (o.kind === "jsonl" ? (v as unknown[]).map((r) => JSON.stringify(r)).join("\n") : JSON.stringify(v, null, 2));
+
+  // ------------------------------------------------------------------ chrome
+  const objBtn = h("button", { type: "button", "aria-pressed": view.mode === "object", onclick: () => setMode("object") }, "Object") as HTMLButtonElement;
+  const rawBtn = h("button", { type: "button", "aria-pressed": view.mode === "raw", onclick: () => setMode("raw") }, "Raw") as HTMLButtonElement;
+  const formatBtn = h("button", { type: "button", class: "je-tool", title: "Format (Shift+Alt+F)", onclick: () => format() }, "Format") as HTMLButtonElement;
+  const expandBtn = h("button", { type: "button", class: "je-tool", onclick: () => expandAll(true) }, "Expand all");
+  const collapseBtn = h("button", { type: "button", class: "je-tool", onclick: () => expandAll(false) }, "Collapse all");
+  const scroll = h("div", { class: "je-scroll", "data-sk": `${o.id}`, style: { maxHeight: o.maxHeight ?? "420px", minHeight: o.minHeight ?? "180px" } });
+  const lintEl = h("div", { class: "je-lint", "aria-live": "polite" });
+  const root = h(
+    "div",
+    { class: "je" },
+    h("div", { class: "je-bar" }, o.label && h("span", { class: "je-label" }, o.label), h("div", { class: "seg", role: "group", "aria-label": "Editor view" }, objBtn, rawBtn), h("span", { class: "je-sp" }), expandBtn, collapseBtn, formatBtn),
+    scroll,
+    lintEl,
+  );
+  if (o.onKeydown) root.addEventListener("keydown", o.onKeydown);
+
+  function setMode(m: Mode) {
+    if (m === view.mode) return;
+    if (m === "object" && (!A.syntaxOk || A.textMode)) return;
+    view.mode = m;
+    build();
+    (scroll.querySelector(m === "raw" ? "textarea" : "input, textarea, button") as HTMLElement | null)?.focus({ preventScroll: true });
+  }
+
+  function chrome() {
+    objBtn.setAttribute("aria-pressed", String(view.mode === "object"));
+    rawBtn.setAttribute("aria-pressed", String(view.mode === "raw"));
+    objBtn.disabled = view.mode === "raw" && (!A.syntaxOk || A.textMode);
+    objBtn.title = A.textMode ? "The state is plain text: start it with { or [ to edit it as an object" : !A.syntaxOk ? "Fix the syntax errors to edit as an object" : "Edit as a tree of fields";
+    rawBtn.title = "Edit the JSON text";
+    formatBtn.hidden = view.mode !== "raw";
+    formatBtn.disabled = A.textMode || !A.syntaxOk;
+    formatBtn.title = A.textMode ? "Plain text has nothing to format" : A.syntaxOk ? "Format (Shift+Alt+F)" : "Fix the syntax errors to format";
+    expandBtn.hidden = collapseBtn.hidden = view.mode !== "object";
+    root.classList.toggle("text", A.textMode);
+    root.dataset.mode = view.mode;
+  }
+
+  function renderLint() {
+    chrome();
+    const jsonl = o.kind === "jsonl";
+    let icon: string, cls: string, head: string;
+    if (A.textMode) [icon, cls, head] = ["¶", "info", "Plain text state. Start with { or [ to write JSON."];
+    else if (A.errors) [icon, cls, head] = ["✕", "err", `${A.errors} ${A.errors === 1 ? "error" : "errors"}`];
+    else [icon, cls, head] = ["✓", "ok", `Valid ${jsonl ? "JSONL" : "JSON"}${A.summary ? ` · ${A.summary}` : ""}`];
+    if (!A.textMode && A.warnings) head += ` · ${A.warnings >= 500 ? "500+" : A.warnings} ${A.warnings === 1 ? "warning" : "warnings"}`;
+    const shown = A.issues.slice(0, 40);
+    lintEl.replaceChildren(...nodes(
+      h("div", { class: `je-status ${cls}` }, h("b", {}, icon), head, view.mode === "raw" && !A.textMode ? h("span", { class: "je-hint" }, "Tab indents · Esc then Tab leaves") : null),
+      ...shown.map((is) =>
+        h(
+          "button",
+          { type: "button", class: `je-issue ${is.severity}`, onclick: () => jump(is) },
+          h("span", { class: "sev" }, is.severity === "error" ? "✕" : "!"),
+          h("span", { class: "pos" }, view.mode === "raw" && is.start >= 0 ? posOf(is.start) : prettyPath(is.path ?? "", jsonl)),
+          h("span", {}, is.message),
+        ),
+      ),
+      A.issues.length > shown.length ? h("div", { class: "je-more" }, `and ${A.issues.length - shown.length} more`) : null,
+    ));
+    if (view.mode === "object") markTree();
+  }
+
+  function posOf(offset: number) {
+    const before = text.slice(0, offset);
+    const line = before.split("\n").length;
+    return `Ln ${line}, Col ${offset - before.lastIndexOf("\n")}`;
+  }
+
+  function jump(is: Issue) {
+    if (view.mode === "raw" && is.start >= 0) revealOffset(is.start, Math.max(is.end, is.start));
+    else if (is.path !== undefined) revealPath(is.path);
+  }
+
+  // ------------------------------------------------------------------ raw view
+  let ta: HTMLTextAreaElement | undefined;
+  let code: HTMLElement | undefined;
+  let gutter: HTMLElement | undefined;
+  let lineEls: HTMLElement[] = [];
+  let lineKeys: string[] = [];
+  let gutterKey = "";
+  let escTab = false;
+
+  function buildRaw() {
+    gutter = h("pre", { class: "je-gutter", "aria-hidden": "true" });
+    code = h("pre", { class: "je-code", "aria-hidden": "true" });
+    ta = h("textarea", {
+      class: "je-input",
+      spellcheck: "false",
+      autocapitalize: "off",
+      autocomplete: "off",
+      autocorrect: "off",
+      rows: 1,
+      "data-fk": `${o.id}:raw`,
+      "aria-label": typeof o.label === "string" ? o.label : "JSON",
+    }) as HTMLTextAreaElement;
+    ta.value = text;
+    lineEls = [];
+    lineKeys = [];
+    gutterKey = "";
+    code.append(document.createTextNode(" "));
+    ta.addEventListener("input", onInput);
+    ta.addEventListener("keydown", onKey);
+    scroll.replaceChildren(h("div", { class: "je-grid" }, gutter, code, ta));
+    paint();
+  }
+
+  function onInput() {
+    text = ta!.value;
+    o.onChange(text);
+    A = analyze(text);
+    paint();
+    renderLint();
+  }
+
+  function paint() {
+    if (!code || !gutter || !ta) return;
+    ta.wrap = A.textMode ? "soft" : "off";
+    const lines = text.split("\n");
+    const starts: number[] = [];
+    let off = 0;
+    for (const l of lines) starts.push(off), (off += l.length + 1);
+    const lineAt = (x: number) => {
+      let lo = 0, hi = starts.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (starts[mid] <= x) lo = mid;
+        else hi = mid - 1;
+      }
+      return lo;
+    };
+    const decos = new Map<number, Deco[]>();
+    const marks = new Map<number, string>();
+    if (!A.textMode)
+      for (const is of A.issues.slice(0, 400)) {
+        if (is.start < 0) continue;
+        const li = lineAt(is.start);
+        const s = is.start - starts[li];
+        const len = lines[li].length;
+        const e = Math.max(Math.min(is.end - starts[li], len), s < len ? s + 1 : s);
+        const cls = is.severity === "error" ? "j-err" : "j-warn";
+        (decos.get(li) ?? decos.set(li, []).get(li)!).push([s, e, cls]);
+        if (marks.get(li) !== "e") marks.set(li, is.severity === "error" ? "e" : "w");
+      }
+    const keys = lines.map((l, i) => `${A.textMode ? "t" : "j"}${decos.get(i)?.join(";") ?? ""}\u0001${l}`);
+    // Replace only the lines that changed (common prefix/suffix stay).
+    let a = 0;
+    while (a < keys.length && a < lineKeys.length && keys[a] === lineKeys[a]) a++;
+    let b = 0;
+    while (b < keys.length - a && b < lineKeys.length - a && keys[keys.length - 1 - b] === lineKeys[lineKeys.length - 1 - b]) b++;
+    const removed = lineEls.splice(a, lineKeys.length - a - b);
+    removed.forEach((e) => e.remove());
+    const added: HTMLElement[] = [];
+    for (let i = a; i < keys.length - b; i++) {
+      const s = document.createElement("span");
+      s.innerHTML = (A.textMode ? esc(lines[i]) : highlightLine(lines[i], decos.get(i))) + "\n";
+      added.push(s);
+    }
+    const ref = lineEls[a] ?? code.lastChild;
+    added.forEach((s) => code!.insertBefore(s, ref));
+    lineEls.splice(a, 0, ...added);
+    lineKeys = keys;
+    const gk = A.textMode ? "" : `${lines.length}|${[...marks].join(",")}`;
+    if (gk !== gutterKey) {
+      gutterKey = gk;
+      gutter.innerHTML = A.textMode ? "" : lines.map((_, i) => (marks.has(i) ? `<span class="${marks.get(i)}">${i + 1}</span>` : String(i + 1))).join("\n") + "\n ";
+    }
+  }
+
+  function insert(s: string) {
+    ta!.focus();
+    if (!document.execCommand("insertText", false, s)) {
+      ta!.setRangeText(s, ta!.selectionStart, ta!.selectionEnd, "end");
+      onInput();
+    }
+  }
+
+  function replaceAll(s: string) {
+    if (s === ta!.value) return;
+    const top = scroll.scrollTop;
+    ta!.focus({ preventScroll: true });
+    ta!.select();
+    insert(s);
+    ta!.setSelectionRange(0, 0);
+    scroll.scrollTop = top;
+  }
+
+  function format() {
+    if (view.mode !== "raw" || A.textMode || !A.syntaxOk) return;
+    replaceAll(serialize(A.value));
+  }
+
+  function onKey(e: KeyboardEvent) {
+    const t = ta!;
+    if (e.key === "Escape") return void (escTab = true);
+    if (e.key === "Tab" && escTab) return void (escTab = false);
+    escTab = false;
+    if (e.code === "KeyF" && e.shiftKey && e.altKey) {
+      e.preventDefault();
+      format();
+      return;
+    }
+    if (A.textMode || e.metaKey || e.ctrlKey || e.altKey) return;
+    const v = t.value;
+    const s0 = t.selectionStart, s1 = t.selectionEnd;
+    if (e.key === "Tab") {
+      e.preventDefault();
+      if (!e.shiftKey && !v.slice(s0, s1).includes("\n")) return insert("  ");
+      // Indent / outdent every selected line.
+      const ls = v.lastIndexOf("\n", s0 - 1) + 1;
+      const le = s1 > s0 && v[s1 - 1] === "\n" ? s1 - 1 : s1;
+      const block = v.slice(ls, le);
+      const next = block.split("\n").map((l) => (e.shiftKey ? l.replace(/^ {1,2}/, "") : `  ${l}`)).join("\n");
+      t.setSelectionRange(ls, le);
+      insert(next);
+      t.setSelectionRange(ls, ls + next.length);
+      return;
+    }
+    if (e.key === "Enter" && !e.shiftKey && s0 === s1 && o.kind !== "jsonl") {
+      const ls = v.lastIndexOf("\n", s0 - 1) + 1;
+      const indent = /^[ \t]*/.exec(v.slice(ls, s0))![0];
+      const before = v.slice(ls, s0).trimEnd().slice(-1);
+      const after = v.slice(s1).match(/^[ \t]*(.)/)?.[1];
+      if (!(before === "{" || before === "[")) return; // let the browser insert a newline, then keep indent below
+      e.preventDefault();
+      const inner = `\n${indent}  `;
+      if ((before === "{" && after === "}") || (before === "[" && after === "]")) {
+        insert(inner + `\n${indent}`);
+        t.setSelectionRange(s0 + inner.length, s0 + inner.length);
+      } else insert(inner);
+      return;
+    }
+    if (e.key === "Enter" && !e.shiftKey && o.kind !== "jsonl") {
+      const ls = v.lastIndexOf("\n", s0 - 1) + 1;
+      const indent = /^[ \t]*/.exec(v.slice(ls, s0))![0];
+      if (!indent) return;
+      e.preventDefault();
+      insert(`\n${indent}`);
+    }
+  }
+
+  function metrics() {
+    const cs = getComputedStyle(code!);
+    const lh = parseFloat(cs.lineHeight) || 20;
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    ctx.font = cs.font;
+    return { lh, cw: ctx.measureText("0000000000").width / 10, pt: parseFloat(cs.paddingTop), pl: parseFloat(cs.paddingLeft) };
+  }
+
+  function revealOffset(start: number, end: number) {
+    if (!ta) return;
+    ta.focus({ preventScroll: true });
+    ta.setSelectionRange(start, end);
+    if (A.textMode) return;
+    const before = text.slice(0, start);
+    const line = before.split("\n").length - 1;
+    const col = start - before.lastIndexOf("\n") - 1;
+    const m = metrics();
+    const y = m.pt + line * m.lh;
+    if (y < scroll.scrollTop || y + m.lh > scroll.scrollTop + scroll.clientHeight) scroll.scrollTop = y - scroll.clientHeight / 3;
+    const x = (gutter?.offsetWidth ?? 0) + m.pl + col * m.cw;
+    if (x < scroll.scrollLeft + (gutter?.offsetWidth ?? 0) + 20 || x > scroll.scrollLeft + scroll.clientWidth - 20) scroll.scrollLeft = Math.max(0, x - scroll.clientWidth / 2);
+  }
+
+  // ------------------------------------------------------------------ object view
+  interface Ctx { parent: Record<string | number, unknown>; key: string | number; path: string }
+  const doc: Record<string, unknown> = { v: undefined };
+  let tree: HTMLElement | undefined;
+  let lintTimer = 0;
+
+  function emit() {
+    text = serialize(doc.v);
+    o.onChange(text);
+    clearTimeout(lintTimer);
+    lintTimer = window.setTimeout(() => {
+      A = finish(doc.v, [], undefined, false);
+      renderLint();
+    }, 150);
+  }
+
+  function buildObject() {
+    doc.v = structuredClone(A.value);
+    A = finish(doc.v, [], undefined, false);
+    tree = h("div", { class: "jt", role: "tree", "aria-label": typeof o.label === "string" ? o.label : "JSON" });
+    tree.append(renderNode({ parent: doc, key: "v", path: "" }, () => buildBody()));
+    scroll.replaceChildren(tree);
+    autosize(tree);
+  }
+
+  function buildBody() {
+    if (view.mode === "object") {
+      const top = scroll.scrollTop;
+      tree = h("div", { class: "jt", role: "tree" });
+      tree.append(renderNode({ parent: doc, key: "v", path: "" }, () => buildBody()));
+      scroll.replaceChildren(tree);
+      autosize(tree);
+      scroll.scrollTop = top;
+      markTree();
+    }
+  }
+
+  function autosize(el: HTMLElement) {
+    requestAnimationFrame(() => el.querySelectorAll<HTMLTextAreaElement>("textarea.jn-str").forEach(grow));
+  }
+  function grow(t: HTMLTextAreaElement) {
+    t.style.height = "auto";
+    t.style.height = `${t.scrollHeight}px`;
+  }
+
+  function remap(keys: Iterable<string>, from: string, to: string, apply: (oldK: string, newK: string | undefined) => void) {
+    for (const k of [...keys]) if (k === from || k.startsWith(`${from}/`)) apply(k, to ? to + k.slice(from.length) : undefined);
+  }
+  function movePrefix(from: string, to: string | undefined) {
+    remap(view.expanded, from, to ?? "", (k, n) => (view.expanded.delete(k), n && view.expanded.add(n)));
+    remap(view.shown.keys(), from, to ?? "", (k, n) => {
+      const c = view.shown.get(k)!;
+      view.shown.delete(k);
+      if (n) view.shown.set(n, c);
+    });
+  }
+
+  function renderNode(ctx: Ctx, rerenderParent: () => void): HTMLElement {
+    const v = ctx.parent[ctx.key];
+    const t = typeOf(v);
+    const isRoot = ctx.path === "" && ctx.parent === doc;
+    const container = t === "object" || t === "array";
+    const open = isRoot || view.expanded.has(ctx.path);
+    const el = h("div", { class: `jn${isRoot ? " root" : ""}`, "data-path": ctx.path, role: "treeitem", "aria-expanded": container ? String(open) : undefined });
+    (el as unknown as { _ctx: Ctx })._ctx = ctx;
+    const rerender = () => {
+      const n = renderNode(ctx, rerenderParent);
+      el.replaceWith(n);
+      autosize(n);
+      markTree();
+      return n;
+    };
+    const toggle = () => {
+      if (open) view.expanded.delete(ctx.path);
+      else view.expanded.add(ctx.path);
+      rerender().querySelector<HTMLElement>(".jn-tog")?.focus();
+    };
+    const line = h("div", { class: "jn-line" });
+    if (!isRoot) line.append(container ? h("button", { type: "button", class: "jn-tog", "aria-label": open ? "Collapse" : "Expand", onclick: toggle }, open ? "▾" : "▸") : h("span", { class: "jn-tog" }));
+    if (!isRoot) {
+      if (Array.isArray(ctx.parent)) line.append(h("span", { class: "jn-idx" }, String(ctx.key)));
+      else line.append(...nodes(keyInput(ctx, el), h("span", { class: "j-p" }, ":")));
+    }
+    if (container) {
+      const n = t === "array" ? (v as unknown[]).length : Object.keys(v as object).length;
+      const word = o.kind === "jsonl" && isRoot ? (n === 1 ? "row" : "rows") : t === "array" ? (n === 1 ? "item" : "items") : n === 1 ? "key" : "keys";
+      line.append(h("span", { class: "jn-sum", onclick: isRoot ? undefined : toggle }, t === "array" ? `[ ${n} ${word} ]` : `{ ${n} ${word} }`));
+      if (!open && n) {
+        const s = JSON.stringify(v);
+        const prev = h("code", { class: "jn-prev", onclick: toggle });
+        prev.innerHTML = highlightLine(s.length > 140 ? `${s.slice(0, 139)}…` : s);
+        line.append(prev);
+      }
+    } else line.append(...nodes(valueEditor(ctx, t, rerender)));
+    if (!isRoot) line.append(actions(ctx, t, rerender, rerenderParent));
+    el.append(line);
+    if (container && open) el.append(children(v as Record<string, unknown> | unknown[], ctx.path, rerender));
+    return el;
+  }
+
+  function children(v: Record<string, unknown> | unknown[], path: string, rerender: () => HTMLElement): HTMLElement {
+    const kids = h("div", { class: "jn-kids", role: "group" });
+    const keys: (string | number)[] = Array.isArray(v) ? v.map((_, i) => i) : Object.keys(v);
+    const limit = view.shown.get(path) ?? PAGE;
+    for (const k of keys.slice(0, limit)) kids.append(renderNode({ parent: v as Record<string | number, unknown>, key: k, path: ptr(path, k) }, rerender));
+    const row = h("div", { class: "jn-foot" });
+    if (keys.length > limit)
+      row.append(h("button", { type: "button", class: "jn-more", onclick: () => (view.shown.set(path, limit + PAGE), rerender()) }, `Show ${Math.min(PAGE, keys.length - limit)} more (${keys.length - limit} hidden)`));
+    row.append(h("button", { type: "button", class: "jn-add", onclick: () => add(v, path, rerender) }, Array.isArray(v) ? (o.kind === "jsonl" && path === "" ? "+ Add row" : "+ Add item") : "+ Add field"));
+    kids.append(row);
+    return kids;
+  }
+
+  function add(v: Record<string, unknown> | unknown[], path: string, rerender: () => HTMLElement) {
+    const custom = o.newEntry?.(path);
+    let child: string;
+    if (Array.isArray(v)) {
+      v.push(custom ? structuredClone(custom.value) : v.length ? blank(v[v.length - 1]) : "");
+      child = ptr(path, v.length - 1);
+      view.shown.set(path, Math.max(view.shown.get(path) ?? PAGE, v.length));
+    } else {
+      const sugg = (o.suggestKey?.(path) ?? []).filter((k) => !Object.hasOwn(v, k));
+      let k = custom?.key ?? sugg[0] ?? "field";
+      for (let n = 2; Object.hasOwn(v, k); n++) k = `${custom?.key ?? sugg[0] ?? "field"}_${n}`;
+      define(v, k, custom ? structuredClone(custom.value) : "");
+      child = ptr(path, k);
+    }
+    const nv = Array.isArray(v) ? v[v.length - 1] : v[unptr(child).pop()!];
+    if (typeof nv === "object" && nv !== null) view.expanded.add(child);
+    emit();
+    const n = rerender();
+    const target = n.querySelector<HTMLElement>(`[data-path="${CSS.escape(child)}"]`);
+    target?.scrollIntoView({ block: "nearest" });
+    const f = target?.querySelector<HTMLInputElement | HTMLTextAreaElement>(Array.isArray(v) ? "textarea, input" : "input.jn-key");
+    f?.focus();
+    if (f instanceof HTMLInputElement) f.select();
+  }
+
+  function datalist(opts: string[] | undefined, input: HTMLInputElement): Child {
+    if (!opts?.length) return null;
+    const id = `je-dl-${++uid}`;
+    input.setAttribute("list", id);
+    return h("datalist", { id }, opts.map((x) => h("option", { value: x })));
+  }
+
+  function keyInput(ctx: Ctx, el: HTMLElement): Child {
+    const key = () => String(ctx.key);
+    const inp = h("input", { class: "jn-key", spellcheck: "false", "aria-label": "Field name", size: Math.max(1, key().length) }) as HTMLInputElement;
+    inp.value = key();
+    const dl = datalist(o.suggestKey?.(parentPtr(ctx.path)), inp);
+    const taken = (k: string) => k !== key() && Object.hasOwn(ctx.parent, k);
+    inp.addEventListener("input", () => {
+      inp.size = Math.max(1, inp.value.length);
+      inp.classList.toggle("invalid", taken(inp.value));
+      inp.title = taken(inp.value) ? `"${inp.value}" already exists here` : "";
+    });
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        inp.blur();
+      } else if (e.key === "Escape") {
+        inp.value = key();
+        inp.blur();
+      }
+    });
+    inp.addEventListener("change", () => {
+      const nk = inp.value;
+      if (nk === key()) return;
+      if (taken(nk)) {
+        inp.value = key();
+        inp.size = Math.max(1, key().length);
+        inp.classList.remove("invalid");
+        inp.title = "";
+        return;
+      }
+      // Rename in place, keeping key order, and re-point this subtree's paths.
+      const entries = Object.entries(ctx.parent);
+      for (const k of Object.keys(ctx.parent)) delete ctx.parent[k];
+      for (const [k, x] of entries) define(ctx.parent as Record<string, unknown>, k === key() ? nk : k, x);
+      const oldPath = ctx.path;
+      const newPath = ptr(parentPtr(oldPath), nk);
+      movePrefix(oldPath, newPath);
+      for (const d of [el, ...el.querySelectorAll<HTMLElement>("[data-path]")]) {
+        const c = (d as unknown as { _ctx: Ctx })._ctx;
+        c.path = newPath + c.path.slice(oldPath.length);
+        d.dataset.path = c.path;
+      }
+      ctx.key = nk;
+      emit();
+    });
+    return [inp, dl];
+  }
+
+  function valueEditor(ctx: Ctx, t: ReturnType<typeof typeOf>, rerender: () => HTMLElement): Child {
+    const v = ctx.parent[ctx.key];
+    const set = (x: unknown) => {
+      ctx.parent[ctx.key] = x;
+      emit();
+    };
+    if (t === "string") {
+      const sugg = o.suggestValue?.(ctx.path);
+      if (sugg?.length) {
+        const inp = h("input", { class: "jn-str jn-enum", spellcheck: "false", "aria-label": "Text value", size: Math.max(4, (v as string).length + 1) }) as HTMLInputElement;
+        inp.value = v as string;
+        inp.addEventListener("input", () => {
+          inp.size = Math.max(4, inp.value.length + 1);
+          inp.classList.toggle("unknown", !!inp.value && !sugg.includes(inp.value));
+          set(inp.value);
+        });
+        inp.classList.toggle("unknown", !!inp.value && !sugg.includes(inp.value));
+        return [inp, datalist(sugg, inp)];
+      }
+      const ta = h("textarea", { class: "jn-str", rows: 1, spellcheck: "false", "aria-label": "Text value" }) as HTMLTextAreaElement;
+      ta.value = v as string;
+      ta.addEventListener("input", () => {
+        grow(ta);
+        set(ta.value);
+      });
+      return ta;
+    }
+    if (t === "number") {
+      const inp = h("input", { class: "jn-num", inputmode: "decimal", spellcheck: "false", "aria-label": "Number value", size: Math.max(3, String(v).length + 1) }) as HTMLInputElement;
+      inp.value = String(v);
+      inp.addEventListener("input", () => {
+        const s = inp.value.trim();
+        const ok = NUMBER.test(s);
+        inp.size = Math.max(3, inp.value.length + 1);
+        inp.classList.toggle("invalid", !ok);
+        inp.title = ok ? "" : "Not a JSON number";
+        if (ok) set(Number(s));
+      });
+      inp.addEventListener("change", () => {
+        if (!NUMBER.test(inp.value.trim())) {
+          inp.value = String(ctx.parent[ctx.key]);
+          inp.classList.remove("invalid");
+          inp.title = "";
+        }
+      });
+      return inp;
+    }
+    if (t === "boolean")
+      return h("button", { type: "button", class: "jn-bool", "aria-pressed": String(v), title: "Click to flip", onclick: () => (set(!ctx.parent[ctx.key]), rerender().querySelector<HTMLElement>(".jn-bool")?.focus()) }, String(v));
+    return h("span", { class: "j-null" }, "null");
+  }
+
+  function actions(ctx: Ctx, t: ReturnType<typeof typeOf>, rerender: () => HTMLElement, rerenderParent: () => void): HTMLElement {
+    const sel = h("select", { class: "jn-type", "aria-label": "Value type", title: "Change the value type" }, TYPES.map((x) => h("option", { value: x, selected: x === t }, x))) as HTMLSelectElement;
+    sel.addEventListener("change", () => {
+      const to = sel.value as (typeof TYPES)[number];
+      ctx.parent[ctx.key] = convert(ctx.parent[ctx.key], to);
+      if (to === "object" || to === "array") view.expanded.add(ctx.path);
+      emit();
+      rerender().querySelector<HTMLElement>(".jn-type")?.focus();
+    });
+    const inArray = Array.isArray(ctx.parent);
+    const remove = () => {
+      if (inArray) {
+        const arr = ctx.parent as unknown as unknown[];
+        const idx = ctx.key as number;
+        arr.splice(idx, 1);
+        const base = parentPtr(ctx.path);
+        movePrefix(ctx.path, undefined);
+        for (let j = idx + 1; j <= arr.length; j++) movePrefix(ptr(base, j), ptr(base, j - 1));
+      } else {
+        delete ctx.parent[ctx.key];
+        movePrefix(ctx.path, undefined);
+      }
+      emit();
+      rerenderParent();
+    };
+    const dup = () => {
+      const arr = ctx.parent as unknown as unknown[];
+      const idx = ctx.key as number;
+      const base = parentPtr(ctx.path);
+      for (let j = arr.length - 1; j > idx; j--) movePrefix(ptr(base, j), ptr(base, j + 1));
+      arr.splice(idx + 1, 0, structuredClone(arr[idx]));
+      const lim = view.shown.get(base);
+      if (lim !== undefined) view.shown.set(base, lim + 1);
+      emit();
+      rerenderParent();
+    };
+    return h(
+      "span",
+      { class: "jn-act" },
+      sel,
+      inArray && h("button", { type: "button", title: "Duplicate", "aria-label": "Duplicate", onclick: dup }, "⧉"),
+      h("button", { type: "button", class: "jn-del", title: "Remove", "aria-label": "Remove", onclick: remove }, "×"),
+    );
+  }
+
+  function expandAll(on: boolean) {
+    if (!tree) return;
+    view.expanded.clear();
+    if (on) {
+      // Expand everything that is not huge; big arrays stay paged.
+      let budget = 3000;
+      const walk = (v: unknown, path: string) => {
+        if (budget-- <= 0 || typeof v !== "object" || v === null) return;
+        if (path) view.expanded.add(path);
+        const entries: [string | number, unknown][] = Array.isArray(v) ? v.slice(0, view.shown.get(path) ?? PAGE).map((x, i) => [i, x]) : Object.entries(v);
+        for (const [k, x] of entries) walk(x, ptr(path, k));
+      };
+      walk(doc.v, "");
+    }
+    buildBody();
+  }
+
+  function markTree() {
+    if (!tree) return;
+    tree.querySelectorAll(".has-err, .has-warn").forEach((e) => {
+      e.classList.remove("has-err", "has-warn");
+      e.removeAttribute("title");
+    });
+    const byPath = new Map<string, HTMLElement>();
+    tree.querySelectorAll<HTMLElement>("[data-path]").forEach((e) => byPath.set(e.dataset.path!, e));
+    const notes = new Map<HTMLElement, string[]>();
+    for (const is of A.issues.slice(0, 500)) {
+      let p = is.path ?? "";
+      while (p && !byPath.has(p)) p = parentPtr(p);
+      const line = byPath.get(p)?.firstElementChild as HTMLElement | undefined;
+      if (!line) continue;
+      line.classList.add(is.severity === "error" ? "has-err" : "has-warn");
+      notes.set(line, [...(notes.get(line) ?? []), (p !== is.path ? `${prettyPath(is.path ?? "", o.kind === "jsonl")}: ` : "") + is.message]);
+    }
+    for (const [line, ms] of notes) line.title = ms.join("\n");
+  }
+
+  function revealPath(path: string) {
+    if (view.mode !== "object") return;
+    const segs = unptr(path);
+    let p = "";
+    let v: unknown = doc.v;
+    for (const s of segs) {
+      if (Array.isArray(v)) {
+        const i = Number(s);
+        if (i >= (view.shown.get(p) ?? PAGE)) view.shown.set(p, Math.ceil((i + 1) / PAGE) * PAGE);
+      }
+      if (typeof v !== "object" || v === null) break;
+      v = (v as Record<string, unknown>)[s];
+      p = ptr(p, s);
+      if (typeof v === "object" && v !== null) view.expanded.add(p);
+    }
+    buildBody();
+    let q = path;
+    let el: HTMLElement | null = null;
+    while (!(el = tree!.querySelector<HTMLElement>(`[data-path="${CSS.escape(q)}"]`)) && q) q = parentPtr(q);
+    if (!el) return;
+    el.scrollIntoView({ block: "center" });
+    el.classList.remove("flash");
+    void el.offsetWidth;
+    el.classList.add("flash");
+    el.querySelector<HTMLElement>(".jn-line input, .jn-line textarea, .jn-line button")?.focus({ preventScroll: true });
+  }
+
+  // ------------------------------------------------------------------ assemble
+  function build() {
+    if (view.mode === "object") {
+      ta = code = gutter = undefined;
+      buildObject();
+    } else {
+      tree = undefined;
+      A = analyze(text);
+      buildRaw();
+    }
+    renderLint();
+  }
+  build();
+
+  return {
+    el: root,
+    relint() {
+      A = view.mode === "object" ? finish(doc.v, [], undefined, false) : analyze(text);
+      if (view.mode === "raw") paint();
+      renderLint();
+    },
+    result: () => {
+      if (view.mode === "object") {
+        clearTimeout(lintTimer);
+        A = finish(doc.v, [], undefined, false);
+        renderLint();
+      }
+      return { errors: A.errors, syntaxOk: A.syntaxOk, value: view.mode === "object" ? doc.v : A.value, textMode: A.textMode };
+    },
+  };
+}
