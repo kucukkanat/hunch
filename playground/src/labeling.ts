@@ -7,6 +7,7 @@ import { h, type Child } from "./dom";
 import { isObj, parseJsonl } from "./json";
 import { jsonBlock, jsonEditor } from "./json-editor";
 import { lintQuestions, lintRows } from "./lint";
+import { type Mismatch, findMismatches, ignoredLabels } from "./mismatch";
 
 type Q = Questions[string];
 type Labels = Record<string, unknown>;
@@ -27,7 +28,7 @@ export interface DataCtx {
   reset(): void;
 }
 
-type Filter = { kind: "all" } | { kind: "unlabeled" } | { kind: "review" } | { kind: "value"; q: string; v: string };
+type Filter = { kind: "all" } | { kind: "unlabeled" } | { kind: "review" } | { kind: "value"; q: string; v: string } | { kind: "rows"; ids: Set<number>; label: string };
 interface Sel { path: string; start: number; end: number; text: string }
 type View = "label" | "table" | "json";
 
@@ -43,11 +44,16 @@ const DV = {
   editingState: false,
   sel: undefined as Sel | undefined,
   explain: localStorage.getItem("hunch-pg:explain") !== "hidden",
+  mmAll: false,
 };
 /** Model guesses per state (JSON), as label values plus a short confidence note. */
 const SUGG = new Map<string, { labels: Labels; conf: Record<string, string> } | "pending" | "error">();
 
+/** One step of undo for mismatch fixes. */
+let UNDO: { questions: Questions; rows: Example[]; msg: string } | undefined;
+
 export function resetDataView() {
+  UNDO = undefined;
   Object.assign(DV, { cursor: 0, filter: { kind: "all" }, search: "", page: 0, active: 0, sel: undefined, editingState: false });
   SUGG.clear();
 }
@@ -283,6 +289,7 @@ export function dataTab(ctx: DataCtx): HTMLElement {
       if (q && !skey(r.state).toLowerCase().includes(q)) return;
       if (f.kind === "unlabeled" && names().some((k) => answered(r, k))) return;
       if (f.kind === "review" && !review.has(i)) return;
+      if (f.kind === "rows" && !f.ids.has(i)) return;
       if (f.kind === "value") {
         const qq = Qs()[f.q];
         if (!qq || !keysOf(qq, (r.answers as Labels)?.[f.q]).includes(f.v)) return;
@@ -295,11 +302,13 @@ export function dataTab(ctx: DataCtx): HTMLElement {
   function paint() {
     const listScroll = root.querySelector<HTMLElement>(".lab-items")?.scrollTop ?? 0;
     const review = lintIndex();
+    const mm = findMismatches(Qs(), R(), (rs) => inferQuestions(rs, Qs()));
     const views: [View, string][] = [["label", "Label"], ["table", "Table"], ["json", "JSON"]];
     root.replaceChildren(
       ...nodes(
         DV.explain && explainer(),
         ctx.restored && h("div", { class: "restored" }, "Your edits to this dataset are saved in this browser.", h("button", { type: "button", class: "linkish", onclick: () => confirm("Discard your edits and go back to the sample data?") && ctx.reset() }, "Reset to the sample")),
+        mismatchPanel(mm),
         readiness(review),
         h(
           "div",
@@ -311,7 +320,7 @@ export function dataTab(ctx: DataCtx): HTMLElement {
           h("button", { type: "button", class: "btn ghost sm", onclick: exportDialog }, "Export"),
           !DV.explain && h("button", { type: "button", class: "linkish", onclick: () => (localStorage.removeItem("hunch-pg:explain"), (DV.explain = true), paint()) }, "How does training data work?"),
         ),
-        DV.view === "label" ? labelView(review) : DV.view === "table" ? tableView(review) : ctx.jsonView(),
+        DV.view === "label" ? labelView(review) : DV.view === "table" ? tableView(review, mm) : ctx.jsonView(),
       ),
     );
     const items = root.querySelector<HTMLElement>(".lab-items");
@@ -320,6 +329,68 @@ export function dataTab(ctx: DataCtx): HTMLElement {
       items.querySelector<HTMLElement>(".on")?.scrollIntoView({ block: "nearest" });
     }
     if (DV.view === "label") maybeSuggest();
+  }
+
+  // ------------------------------------------------------------------ mismatches
+  function code(t: string): Child[] {
+    return t.split("`").map((part, k) => (k % 2 ? h("code", {}, part) : part));
+  }
+
+  function applyFix(f: { apply: (q: Questions, r: Example[]) => Questions | void; done: string }) {
+    UNDO = { questions: structuredClone(Qs()), rows: structuredClone(R()), msg: f.done };
+    const next = f.apply(Qs(), R());
+    if (next) ctx.setQuestions(next);
+    ctx.changed();
+    paint();
+  }
+
+  function mismatchPanel(mm: Mismatch[]): HTMLElement | null {
+    const undo = UNDO
+      ? h(
+          "div",
+          { class: "mm-toast", role: "status" },
+          h("span", {}, "✓ ", UNDO.msg),
+          h("button", { type: "button", class: "linkish", onclick: () => { const u = UNDO!; UNDO = undefined; ctx.setRows(u.rows); ctx.setQuestions(u.questions); paint(); } }, "Undo"),
+          h("button", { type: "button", class: "linkish muted", "aria-label": "Dismiss", onclick: () => ((UNDO = undefined), paint()) }, "×"),
+        )
+      : null;
+    if (!mm.length) return undo;
+    const lost = ignoredLabels(mm);
+    const shown = DV.mmAll ? mm : mm.slice(0, 5);
+    return h(
+      "div",
+      {},
+      undo,
+      h(
+        "details",
+        { class: `mm${lost ? "" : " soft"}`, open: true },
+        h(
+          "summary",
+          {},
+          h("b", {}, lost ? `${plural(lost, "label")} will be silently ignored when you train` : "Some questions have no labels"),
+          h("span", { class: "muted" }, ` · ${mm.length} ${mm.length === 1 ? "mismatch" : "mismatches"} between the rows and the questions`),
+        ),
+        h("p", { class: "muted small" }, "Training doesn't fail on these, it just learns from less data. Each fix applies to every affected row and can be undone."),
+        h(
+          "ul",
+          {},
+          shown.map((m) =>
+            h(
+              "li",
+              { class: `mm-item ${m.severity}` },
+              h("div", { class: "mm-text" }, h("div", { class: "mm-title" }, code(m.title)), h("div", { class: "muted small" }, m.detail, m.lost ? ` ${plural(m.lost, "label")} ignored.` : "")),
+              h(
+                "div",
+                { class: "mm-fixes" },
+                m.fixes.map((f, k) => h("button", { type: "button", class: `btn sm${k ? " ghost" : ""}`, onclick: () => applyFix(f) }, f.label)),
+                m.rows.length ? h("button", { type: "button", class: "linkish", onclick: () => { DV.filter = { kind: "rows", ids: new Set(m.rows), label: m.title.replace(/`/g, "").split(/[.:]/)[0] }; DV.view = DV.view === "json" ? "table" : DV.view; DV.page = 0; DV.cursor = m.rows[0]; paint(); } }, `Show ${plural(m.rows.length, "row")}`) : null,
+              ),
+            ),
+          ),
+        ),
+        mm.length > 5 ? h("button", { type: "button", class: "linkish", onclick: () => ((DV.mmAll = !DV.mmAll), paint()) }, DV.mmAll ? "Show fewer" : `Show all ${mm.length}`) : null,
+      ),
+    );
   }
 
   // ------------------------------------------------------------------ explainer
@@ -446,6 +517,7 @@ export function dataTab(ctx: DataCtx): HTMLElement {
         chip(`All ${rows.length}`, f.kind === "all", () => setFilter({ kind: "all" })),
         chip(`Unlabeled ${unl}`, f.kind === "unlabeled", () => setFilter({ kind: "unlabeled" })),
         chip(`Needs review ${review.size}`, f.kind === "review", () => setFilter({ kind: "review" })),
+        f.kind === "rows" && chip(`${f.label} ×`, true, () => setFilter({ kind: "all" })),
         f.kind === "value" && chip(`${f.q} = ${optName(f.q, f.v)} ×`, true, () => setFilter({ kind: "all" })),
       ),
       h("div", { class: "lab-items" }, items.length ? items : h("div", { class: "empty" }, rows.length ? "No rows match." : "No rows yet. Use + Add examples.")),
@@ -783,7 +855,9 @@ export function dataTab(ctx: DataCtx): HTMLElement {
   }
 
   // ------------------------------------------------------------------ table view
-  function tableView(review: Map<number, string[]>): HTMLElement {
+  function tableView(review: Map<number, string[]>, mm: Mismatch[]): HTMLElement {
+    const bad = new Map<string, string>();
+    for (const m of mm) for (const [i, q] of m.cells) bad.set(`${i}\u0000${q}`, m.title.replace(/`/g, ""));
     const list = filtered(review);
     const rows = R();
     const qs = Object.entries(Qs());
@@ -814,7 +888,7 @@ export function dataTab(ctx: DataCtx): HTMLElement {
               { class: review.has(i) ? "rv" : "", onclick: () => { DV.view = "label"; go(i); } },
               h("td", { class: "muted" }, String(i + 1)),
               h("td", { class: "state" }, preview(rows[i].state)),
-              qs.map(([n, q]) => h("td", {}, cell(q, (rows[i].answers as Labels)?.[n]))),
+              qs.map(([n, q]) => { const why = bad.get(`${i}\u0000${n}`); return h("td", { class: why ? "cell-bad" : "", title: why }, cell(q, (rows[i].answers as Labels)?.[n])); }),
             ),
           ),
         ),

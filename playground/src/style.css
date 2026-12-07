@@ -537,3 +537,23 @@ dialog.dlg::backdrop { background: rgba(24, 36, 58, .35); }
   .jn-prev { display: none; }
   .jn-kids { margin-left: 6px; padding-left: 8px; }
 }
+
+/* ---------- mismatches ---------- */
+.mm { background: #fff8e6; border: 1px solid #f0d28a; border-radius: var(--r); padding: 10px 16px; margin-bottom: 16px; }
+.mm.soft { background: var(--sheet); border-color: var(--well); }
+.mm summary { cursor: pointer; color: #8a5a00; }
+.mm.soft summary { color: var(--ink-2); }
+.mm > p { margin: 6px 0 8px; }
+.mm ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.mm-item { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: var(--sheet); border-radius: 6px; padding: 8px 12px; box-shadow: inset 3px 0 0 #d9a400; }
+.mm-item.error { box-shadow: inset 3px 0 0 var(--bad); }
+.mm-text { flex: 1; min-width: 240px; }
+.mm-title { font-size: 14px; }
+.mm-title code { font-size: 12.5px; background: var(--paper); padding: 0 4px; border-radius: 3px; }
+.mm-fixes { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.mm > .linkish { margin-top: 8px; }
+.mm-toast { display: flex; gap: 12px; align-items: center; background: #e7f7ef; color: var(--good); border-radius: var(--r); padding: 7px 14px; margin-bottom: 10px; font-size: 13.5px; }
+.mm-toast .muted { margin-left: auto; font-size: 16px; }
+table.lab-table td.cell-bad { background: rgba(192, 54, 44, .07); }
+table.lab-table td.cell-bad .val { outline: 1px solid var(--bad); }
+.train-warn { margin-top: 12px; background: #fff8e6; border: 1px solid #f0d28a; color: #8a5a00; border-radius: var(--r); padding: 8px 12px; font-size: 13.5px; }

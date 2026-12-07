@@ -6,7 +6,8 @@ import { jsonBlock, jsonEditor, resetEditorViews } from "./json-editor";
 import { lintQuestions, lintRows, suggestQuestionKey, suggestQuestionValue, suggestRowKey, suggestRowValue } from "./lint";
 import { isObj, parseJson } from "./json";
 import { LANGS, type Lang, highlightSnippet, snippet } from "./snippets";
-import { dataTab, openRow, resetDataView } from "./labeling";
+import { dataTab, inferQuestions, openRow, resetDataView } from "./labeling";
+import { findMismatches, ignoredLabels } from "./mismatch";
 
 const svgNS = "http://www.w3.org/2000/svg";
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -620,6 +621,21 @@ function num(key: keyof typeof S.opts, label: string, step: number) {
   return h("label", {}, label, h("input", { type: "number", step, min: 0, value: S.opts[key], onchange: (e: Event) => (S.opts[key] = Number((e.target as HTMLInputElement).value)) }));
 }
 
+/** Labels that training would silently ignore, with a way to go fix them. */
+function trainWarning(): HTMLElement | null {
+  if (!S.task) return null;
+  const mm = findMismatches(S.task.questions, S.rows, (rs) => inferQuestions(rs, S.task!.questions));
+  const lost = ignoredLabels(mm);
+  if (!lost) return null;
+  return h(
+    "div",
+    { class: "train-warn" },
+    h("b", {}, `${lost} ${lost === 1 ? "label" : "labels"} will be ignored`),
+    ` because ${mm.filter((m) => m.lost).length === 1 ? "a row doesn't" : "rows don't"} match the questions. Training still runs on the rest. `,
+    h("button", { type: "button", class: "linkish", onclick: () => { S.tab = "data"; resetDataView(); render(); window.scrollTo({ top: 0 }); } }, "Review in Training data"),
+  );
+}
+
 function tabTrain(): HTMLElement {
   return h(
     "div",
@@ -630,6 +646,7 @@ function tabTrain(): HTMLElement {
       h("h3", {}, `Train heads on ${Math.min(S.rows.length, S.opts.rows || S.rows.length)} of ${S.rows.length} labeled examples`),
       h("p", { class: "muted", style: { marginTop: "-6px" } }, "The encoder stays frozen and runs once per example; small heads train on top. Everything runs in this tab on one CPU thread, nothing is uploaded. Larger tiers and more rows take longer: nano trains 300 rows in about half a minute."),
       h("div", { class: "settings" }, num("rows", "Rows to use", 50), num("epochs", "Epochs", 1), num("spanEpochs", "Span epochs", 1), num("lr", "Learning rate", 0.001), num("validation", "Held out", 0.05), h("button", { class: "btn", disabled: !S.info || S.training, onclick: train }, S.training ? "Training…" : "Train"), S.report && h("button", { class: "btn ghost", onclick: download }, "Download .hunch")),
+      trainWarning(),
       h("div", { id: "curves", class: "curves" }),
     ),
     S.report ? renderReport(S.report) : null,
