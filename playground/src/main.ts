@@ -10,7 +10,7 @@ import { jsonBlock, jsonEditor, resetEditorViews } from "./json-editor";
 import { lintQuestions, lintRows, suggestQuestionKey, suggestQuestionValue, suggestRowKey, suggestRowValue } from "./lint";
 import { isObj, parseJson } from "./json";
 import { LANGS, type Lang, highlightSnippet, snippet } from "./snippets";
-import { dataTab, inferQuestions, openRow, resetDataView } from "./labeling";
+import { dataTab, inferQuestions, openRow, refreshDataSummary, resetDataView } from "./labeling";
 import { findMismatches, ignoredLabels } from "./mismatch";
 import { inspectorOn, setInspector, startTestIds } from "./testids";
 
@@ -678,7 +678,7 @@ function jsonDataView(): HTMLElement {
     const r = parseJson(S.qDraft!);
     return !r.error && isObj(r.value) ? r.value : (t.questions as Record<string, unknown>);
   };
-  const err = h("div", { class: "error" });
+  let onEdit = () => {};
   const rowsEd = jsonEditor({
     id: "rows",
     roles: "rows",
@@ -689,7 +689,10 @@ function jsonDataView(): HTMLElement {
     defaultMode: "raw",
     maxHeight: "520px",
     minHeight: "320px",
-    onChange: (x) => (S.rowsDraft = x),
+    onChange: (x) => {
+      S.rowsDraft = x;
+      onEdit();
+    },
     lint: (v) => lintRows(v, questions()),
     summary: (v) => plural((v as unknown[]).length, "row"),
     suggestValue: (p) => suggestRowValue(p, questions()),
@@ -709,6 +712,7 @@ function jsonDataView(): HTMLElement {
     onChange: (x) => {
       S.qDraft = x;
       rowsEd.relint();
+      onEdit();
     },
     lint: lintQuestions,
     summary: (v) => plural(Object.keys(v as object).length, "question"),
@@ -716,46 +720,44 @@ function jsonDataView(): HTMLElement {
     suggestKey: suggestQuestionKey,
     newEntry: (p) => (p === "" ? { key: "new_question", value: { type: "choice", instructions: "", criteria: { yes: "", no: "" } } } : undefined),
   });
-  const apply = () => {
+  // Edits apply as you type, whenever both documents are valid. While one has errors, the rest of
+  // the page keeps using the last valid version, and the status line says why.
+  const status = h("div", { class: "json-sync", role: "status" });
+  let timer = 0;
+  const sync = () => {
     const q = qEd.result();
     const r = rowsEd.result();
-    const problems = [q.errors && `${q.errors} in the questions`, r.errors && `${r.errors} in the rows`].filter(Boolean);
-    if (problems.length) {
-      err.textContent = `Fix the errors first: ${problems.join(" and ")}.`;
-      return;
+    const waiting: string[] = [];
+    let changed = false;
+    if (!q.errors && isObj(q.value)) {
+      if (JSON.stringify(q.value) !== JSON.stringify(t.questions)) (t.questions = structuredClone(q.value) as Task["questions"]), (changed = true);
+    } else waiting.push(`the questions (${plural(q.errors, "error")})`);
+    if (!r.errors && Array.isArray(r.value)) {
+      if (JSON.stringify(r.value) !== JSON.stringify(S.rows)) (S.rows = structuredClone(r.value) as Example[]), (changed = true);
+    } else waiting.push(`the rows (${plural(r.errors, "error")})`);
+    if (changed) {
+      persist();
+      refreshDataSummary();
     }
-    t.questions = structuredClone(q.value) as Task["questions"];
-    S.rows = structuredClone(r.value) as Example[];
-    S.qDraft = S.rowsDraft = undefined;
-    S.report = undefined;
-    S.response = undefined;
-    call({ type: "reset" });
-    err.textContent = "";
-    persist();
-    resetDataView();
-    pickExample(0);
-    render();
+    status.className = `json-sync ${waiting.length ? "wait" : "ok"}`;
+    status.replaceChildren(
+      waiting.length
+        ? h("span", {}, h("b", {}, "Not applied yet: "), `fix ${waiting.join(" and ")}. The rest of the page keeps the last valid version until then.`)
+        : h("span", {}, h("b", {}, "✓ Applied. "), "Edits here apply as you type, like everywhere else in this tab."),
+    );
   };
-  const reset = () => {
-    S.qDraft = S.rowsDraft = undefined;
-    render();
+  const schedule = () => {
+    clearTimeout(timer);
+    timer = window.setTimeout(sync, 300);
   };
-  const preview = S.rows.slice(0, 40).map((r) =>
-    h("tr", {}, h("td", { class: "state" }, typeof r.state === "string" ? r.state : jsonBlock(JSON.stringify(r.state), "code")), h("td", {}, jsonBlock(JSON.stringify(r.answers), "code"))),
-  );
+  onEdit = schedule;
+  sync();
   return h(
     "div",
     {},
     h("div", { class: "split data-split" }, h("div", { class: "pane" }, qEd.el), h("div", { class: "pane" }, rowsEd.el)),
-    h(
-      "div",
-      { class: "row" },
-      h("button", { class: "btn", onclick: apply }, "Apply JSON edits"),
-      h("button", { class: "btn ghost", onclick: reset }, "Discard edits"),
-      h("span", { class: "muted" }, 'Bulk-edit as JSON, then apply. Each row is {"state": …, "answers": {…}}; spans are {label, start, end} (JS string offsets) or {label, text}.'),
-    ),
-    err,
-    h("div", { class: "pane", style: { marginTop: "18px" } }, h("h3", {}, `First ${preview.length} of ${S.rows.length} rows`), h("table", { class: "data" }, h("tr", {}, h("th", {}, "state"), h("th", {}, "answers")), preview)),
+    status,
+    h("p", { class: "muted small" }, 'Each row is {"state": …, "answers": {…}}; spans are {label, start, end} (JS string offsets) or {label, text}. Undo with Cmd/Ctrl+Z in the editor.'),
   );
 }
 

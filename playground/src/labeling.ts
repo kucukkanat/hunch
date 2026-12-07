@@ -57,6 +57,12 @@ const SUGG = new Map<string, { labels: Labels; conf: Record<string, string> } | 
 /** One step of undo for mismatch fixes. */
 let UNDO: { questions: Questions; rows: Example[]; msg: string } | undefined;
 
+/** Repaints only the summary panels (mismatches, readiness), leaving the views below untouched. */
+let refreshSummary: (() => void) | undefined;
+export function refreshDataSummary() {
+  refreshSummary?.();
+}
+
 export function resetDataView() {
   UNDO = undefined;
   Object.assign(DV, { cursor: 0, filter: { kind: "all" }, search: "", page: 0, active: 0, sel: undefined, editingState: false });
@@ -353,13 +359,25 @@ export function dataTab(ctx: DataCtx): HTMLElement {
     const listScroll = root.querySelector<HTMLElement>(".lab-items")?.scrollTop ?? 0;
     const review = lintIndex();
     const mm = findMismatches(Qs(), R(), (rs) => inferQuestions(rs, Qs()));
+    let mmNode: Node = mismatchPanel(mm) ?? document.createComment("mismatches");
+    let readyNode: Node = readiness(review);
+    refreshSummary = () => {
+      if (!root.isConnected) return;
+      const m = findMismatches(Qs(), R(), (rs) => inferQuestions(rs, Qs()));
+      const n1 = mismatchPanel(m) ?? document.createComment("mismatches");
+      mmNode.parentNode?.replaceChild(n1, mmNode);
+      mmNode = n1;
+      const n2 = readiness(lintIndex());
+      readyNode.parentNode?.replaceChild(n2, readyNode);
+      readyNode = n2;
+    };
     const views: [View, string][] = [["label", "Label"], ["table", "Table"], ["json", "JSON"]];
     root.replaceChildren(
       ...nodes(
         DV.explain && explainer(),
         ctx.restored && h("div", { class: "restored" }, "Your edits to this dataset are saved in this browser.", h("button", { type: "button", class: "linkish", onclick: () => confirm("Discard your edits and go back to the sample data?") && ctx.reset() }, "Reset to the sample")),
-        mismatchPanel(mm),
-        readiness(review),
+        mmNode,
+        readyNode,
         h(
           "div",
           { class: "dt-bar" },
