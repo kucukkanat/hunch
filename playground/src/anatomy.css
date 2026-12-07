@@ -79,3 +79,9 @@
 
 /* toggle in the explainer */
 .ex-anat { margin-top: 10px; }
+/* Long values shrink with an ellipsis so the callouts always fit inside the panel. */
+.an-lines { grid-template-columns: minmax(0, max-content) minmax(150px, 1fr); overflow-x: hidden; }
+.an-code { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+@container (min-width: 980px) {
+  .an-row .an-lines { grid-template-columns: minmax(150px, 1fr) minmax(0, max-content); }
+}
