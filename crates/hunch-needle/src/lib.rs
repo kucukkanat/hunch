@@ -7,11 +7,13 @@ pub mod config;
 pub mod error;
 pub mod generate;
 pub mod grammar;
+pub mod lora;
 #[cfg(feature = "wgpu")]
 pub mod kernels;
 pub mod model;
 pub mod prompt;
 pub mod tokenizer;
+pub mod train;
 pub mod weights;
 
 pub use config::Config;

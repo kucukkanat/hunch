@@ -8,6 +8,7 @@ use crate::config::{
     SINKHORN_ITERS,
 };
 use crate::error::Result;
+use crate::lora::{Adapter, LayerLora};
 use crate::weights::{Checkpoint, HostTensor};
 use burn::prelude::*;
 use burn::tensor::activation::{sigmoid, silu, softmax};
@@ -138,6 +139,10 @@ pub struct Needle {
     perms_f: Tensor<2>,
     /// Probe-pool head (`confidence_head` in the checkpoint), used for embeddings.
     probe: Option<ProbeHead>,
+    /// Attached LoRA adapter, applied on the fly (see [`Needle::merge_adapter`]).
+    pub adapter: Option<Adapter>,
+    /// Training mode: custom kernels off so gradients flow.
+    pub training: bool,
     /// Use the custom CubeCL kernels (any non-Flex device when built with `wgpu`).
     fused: bool,
 }
@@ -181,6 +186,7 @@ pub struct State {
 }
 
 struct AttnCtx<'a> {
+    layer: usize,
     mask: &'a Tensor<4>,
     rope: (&'a Tensor<4>, &'a Tensor<4>),
     cache: &'a mut (Tensor<4>, Tensor<4>),
@@ -312,6 +318,8 @@ impl Needle {
                 Tensor::from_data(TensorData::new(v, [2, n]), dev)
             },
             fused,
+            adapter: None,
+            training: false,
             probe: match (g("confidence_head/probes"), g("confidence_head/gain"), g("confidence_head/query"), g("confidence_head/row_bias")) {
                 (Ok(p), Ok(gn), Ok(q), Ok(rb)) => Some(ProbeHead { probes: p.clone(), gain: gn.clone(), query: q.clone(), row_bias: rb.clone() }),
                 _ => None,
@@ -502,6 +510,7 @@ impl Needle {
             let engram = site.map(|s| (&ek[s], &ev[s]));
             let layer = &self.layers[l];
             let ctx = AttnCtx {
+                layer: l,
                 mask,
                 rope: (&cos, &sin),
                 cache: &mut st.kv[pos],
@@ -557,7 +566,7 @@ impl Needle {
         let res = proj.narrow(2, 2 * n, n * n).reshape([b, t, n, n]).mul_scalar(hc.a_res)
             + hc.b_res.clone().unsqueeze::<4>();
         #[cfg(feature = "wgpu")]
-        if self.fused {
+        if self.use_fused() {
             let bt = b * t;
             return crate::kernels::mhc_mix(
                 res.reshape([bt, n, n]),
@@ -596,12 +605,17 @@ impl Needle {
         let (h, kvh, qk, vd) = (cfg.num_heads, cfg.num_kv_heads, cfg.qk_head_dim, cfg.v_head_dim);
 
         let (nq, nk, nv) = (h * qk, kvh * qk, kvh * vd);
-        let proj = linear(x, &a.qkvg);
+        let lora = self.adapter.as_ref().and_then(|ad| Some((ad.get(ctx.layer)?, ad.scale())));
+        let mut proj = linear(x.clone(), &a.qkvg);
+        if let Some((lo, scale)) = lora {
+            let parts: Vec<Tensor<3>> = (0..4).map(|i| linear(linear(x.clone(), &lo.a[i]), &lo.b[i])).collect();
+            proj = proj + Tensor::cat(parts, 2).mul_scalar(scale);
+        }
         let pre = proj.clone().narrow(2, 0, nq + nk + nv);
         let qkv = conv_with_tail(pre, ctx.conv_tail, &a.qkv_taps, 1, ctx.conv_rows);
         let gate = proj.narrow(2, nq + nk + nv, h * vd);
         #[cfg(feature = "wgpu")]
-        let qkv = if self.fused {
+        let qkv = if self.use_fused() {
             let half = qk / 2;
             let (cos, sin) = (ctx.rope.0.clone().reshape([t, half]), ctx.rope.1.clone().reshape([t, half]));
             crate::kernels::qk_norm_rope(qkv.reshape([b * t, nq + nk + nv]), &a.q_norm, &a.k_norm, cos, sin, nq, nk, qk)
@@ -612,7 +626,7 @@ impl Needle {
         let q = qkv.clone().narrow(2, 0, nq).reshape([b, t, h, qk]).swap_dims(1, 2);
         let k = qkv.clone().narrow(2, nq, nk).reshape([b, t, kvh, qk]).swap_dims(1, 2);
         let v = qkv.narrow(2, nq + nk, nv).reshape([b, t, kvh, vd]).swap_dims(1, 2);
-        let (q, k) = if self.fused {
+        let (q, k) = if self.use_fused() {
             (q, k)
         } else {
             (apply_rope(zc_norm(q, &a.q_norm), ctx.rope), apply_rope(zc_norm(k, &a.k_norm), ctx.rope))
@@ -636,7 +650,7 @@ impl Needle {
         let rep = h / kvh;
         let q = q.reshape([b, kvh, rep * t, qk]);
         #[cfg(feature = "wgpu")]
-        if self.fused && b == 1 && t <= FUSED_ATTN_MAX_ROWS {
+        if self.use_fused() && b == 1 && t <= FUSED_ATTN_MAX_ROWS {
             let cap = kc.dims()[2];
             let out = crate::kernels::attn_rows(
                 q.reshape([kvh, rep * t, qk]),
@@ -646,12 +660,44 @@ impl Needle {
                 1.0 / (qk as f32).sqrt(),
             );
             let out = out.reshape([b, h, t, vd]).swap_dims(1, 2).reshape([b, t, h * vd]) * sigmoid(gate);
-            return linear(out, &a.out);
+            return self.out_proj(a, out, lora);
         }
         let scores = q.matmul(kc.clone().swap_dims(2, 3)).div_scalar((qk as f32).sqrt()) + ctx.mask.clone();
         let out = softmax(scores, 3).matmul(vc.clone()).reshape([b, h, t, vd]);
         let out = out.swap_dims(1, 2).reshape([b, t, h * vd]) * sigmoid(gate);
-        linear(out, &a.out)
+        self.out_proj(a, out, lora)
+    }
+
+    fn out_proj(&self, a: &Attention, out: Tensor<3>, lora: Option<(&LayerLora, f32)>) -> Tensor<3> {
+        let y = linear(out.clone(), &a.out);
+        match lora {
+            Some((lo, scale)) => y + linear(linear(out, &lo.a[4]), &lo.b[4]).mul_scalar(scale),
+            None => y,
+        }
+    }
+
+    /// Kernels are forward-only, so training (an attached adapter with gradients) uses the
+    /// composed path.
+    fn use_fused(&self) -> bool {
+        self.fused && !self.training
+    }
+
+    /// Fold the attached adapter into the base weights and detach it (fast inference).
+    pub fn merge_adapter(&mut self) {
+        let Some(ad) = self.adapter.take() else { return };
+        let scale = ad.scale();
+        for (l, lo) in &ad.layers {
+            let delta = |i: usize| lo.a[i].clone().inner().matmul(lo.b[i].clone().inner()).mul_scalar(scale);
+            let attn = &mut self.layers[*l].attn;
+            attn.qkvg = attn.qkvg.clone() + Tensor::cat((0..4).map(delta).collect(), 1);
+            attn.out = attn.out.clone() + delta(4);
+        }
+    }
+
+    /// Output widths of the five LoRA targets (q, k, v, gate, out).
+    pub fn lora_outs(&self) -> [usize; 5] {
+        let c = &self.config;
+        [c.num_heads * c.qk_head_dim, c.num_kv_heads * c.qk_head_dim, c.num_kv_heads * c.v_head_dim, c.num_heads * c.v_head_dim, c.d_model]
     }
 
     fn hadamard_mlp(&self, m: &HadamardMlp, x: Tensor<3>) -> Tensor<3> {
@@ -660,7 +706,7 @@ impl Needle {
         let x = x.reshape([b * t, d]);
         let cond = softmax(x.clone().matmul(m.cond_v.clone()), 1).matmul(m.cond_u.clone()).add_scalar(1.0);
         #[cfg(feature = "wgpu")]
-        if let Some((vecs, mats)) = &m.packed {
+        if let Some((vecs, mats)) = m.packed.as_ref().filter(|_| self.use_fused()) {
             return crate::kernels::hadamard_mlp(x, cond, vecs, mats, &self.perms_f).reshape([b, t, d]);
         }
         let z = if n > d { Tensor::cat(vec![x.clone(), Tensor::zeros([b * t, n - d], &self.device)], 1) } else { x };
