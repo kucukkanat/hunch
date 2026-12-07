@@ -105,8 +105,9 @@ struct Layer {
 }
 
 struct Engram {
-    /// `[tables * slots, sub_dim]`.
-    table: Tensor<2>,
+    /// `[tables * slots, sub_dim]`, kept on the host in f16: it is only ever read row by row,
+    /// so the fetched rows are uploaded per step instead of holding 57 MB per site on the GPU.
+    table: Vec<half::f16>,
     key: Tensor<2>,
     value: Tensor<2>,
     taps: Tensor<2>,
@@ -122,6 +123,8 @@ pub struct Needle {
     engrams: Vec<Engram>,
     perm1: Tensor<1, Int>,
     perm2: Tensor<1, Int>,
+    /// Per lane: the mHC read/write offsets (`8 * onehot - 4`, `-4 * (1 - onehot)`).
+    lane_offsets: Vec<(Tensor<1>, Tensor<1>)>,
     /// Both permutations as floats `[2, n]`, for the fused kernel.
     perms_f: Tensor<2>,
     /// Use the custom CubeCL kernels (any non-Flex device when built with `wgpu`).
@@ -175,6 +178,8 @@ struct AttnCtx<'a> {
 }
 
 const PAD_ID: u32 = 0;
+/// Chunks up to this many tokens use the fused attention-rows kernel on GPU.
+const FUSED_ATTN_MAX_ROWS: usize = 16;
 const ENGRAM_DILATION: usize = 3;
 
 impl Needle {
@@ -260,9 +265,8 @@ impl Needle {
         for site in 0..cfg.engram_layers.len() {
             let p = format!("engrams_{site}");
             let t = g(&format!("{p}/embedding"))?;
-            let flat = HostTensor { shape: vec![t.shape[0] * t.shape[1], t.shape[2]], data: t.data.clone() };
             engrams.push(Engram {
-                table: up(dev, &flat),
+                table: t.data.iter().map(|&x| half::f16::from_f32(x)).collect(),
                 key: up(dev, g(&format!("{p}/key_proj/kernel"))?),
                 value: up(dev, g(&format!("{p}/value_proj/kernel"))?),
                 taps: up(dev, g(&format!("{p}/taps"))?),
@@ -285,6 +289,14 @@ impl Needle {
                 Tensor::from_data(TensorData::new(v, [2, n]), dev)
             },
             fused,
+            lane_offsets: (0..cfg.mhc_lanes)
+                .map(|lane| {
+                    let onehot: Vec<f32> = (0..cfg.mhc_lanes).map(|i| if i == lane { 1.0 } else { 0.0 }).collect();
+                    let pre: Vec<f32> = onehot.iter().map(|o| 8.0 * o - 4.0).collect();
+                    let post: Vec<f32> = onehot.iter().map(|o| -4.0 * (1.0 - o)).collect();
+                    (row(dev, &pre), row(dev, &post))
+                })
+                .collect(),
             config: cfg,
             device: device.clone(),
         })
@@ -346,17 +358,56 @@ impl Needle {
 
         let mut padded = tokens.to_vec();
         padded.resize(bucket, PAD_ID);
-        let ids: Vec<i32> = padded.iter().map(|&x| x as i32).collect();
-        let ids = Tensor::<1, Int>::from_data(TensorData::new(ids, [bucket]), dev);
-        let x = self.embedding.clone().select(0, ids).reshape([1, bucket, d]).mul_scalar((d as f32).sqrt());
 
-        let (ek, ev): (Vec<_>, Vec<_>) = self.engram_kv(st, &padded, n).into_iter().unzip();
-        let (cos, sin) = self.rope(p0, bucket);
+        // Every per-step host input goes up in one float and one int buffer: on WebGPU each
+        // upload costs far more than slicing on the device.
+        let mut pk = Pack::default();
+        let ids_slot = pk.int(padded.iter().map(|&x| x as i32).collect());
+        let (rows, ok) = self.engram_host(st, &padded, n);
+        let width = cfg.engram_tables() * ENGRAM_SUB_DIM;
+        let fetched_slots: Vec<Slot> = self
+            .engrams
+            .iter()
+            .map(|e| {
+                let mut flat = Vec::with_capacity(rows.len() * ENGRAM_SUB_DIM);
+                for (&r, &k) in rows.iter().zip(&ok) {
+                    let row = &e.table[r * ENGRAM_SUB_DIM..(r + 1) * ENGRAM_SUB_DIM];
+                    flat.extend(row.iter().map(|x| x.to_f32() * k));
+                }
+                pk.float(flat, &[1, bucket, width])
+            })
+            .collect();
+        let engram_pad = (ENGRAM_CONV_TAPS - 1) * ENGRAM_DILATION;
+        let tail_slot = pk.float(select_rows_host(n, engram_pad, engram_pad + bucket), &[1, engram_pad, engram_pad + bucket]);
+        let (cos, sin) = rope_host(cfg, p0, bucket);
+        let half = cfg.qk_head_dim / 2;
+        let cos_slot = pk.float(cos, &[1, 1, bucket, half]);
+        let sin_slot = pk.float(sin, &[1, 1, bucket, half]);
         let rep = cfg.num_heads / cfg.num_kv_heads;
-        let causal = mask_bias(dev, p0, bucket, cap, usize::MAX, rep);
-        let local = mask_bias(dev, p0, bucket, cap, cfg.sliding_window, rep);
-        let place = (!whole).then(|| placement(dev, p0, n, bucket, cap, cfg.num_kv_heads));
-        let conv_rows = (!whole).then(|| select_rows(dev, n, cfg.qkv_conv_taps - 1, cfg.qkv_conv_taps - 1 + bucket));
+        let causal_slot = pk.float(mask_host(p0, bucket, cap, usize::MAX, rep), &[1, 1, rep * bucket, cap]);
+        // When the cache fits inside the local window both masks are the same.
+        let local_slot = (cap + bucket > cfg.sliding_window)
+            .then(|| pk.float(mask_host(p0, bucket, cap, cfg.sliding_window, rep), &[1, 1, rep * bucket, cap]));
+        let place_slots = (!whole).then(|| {
+            let (p, keep) = placement_host(p0, n, bucket, cap);
+            (pk.float(p, &[1, 1, cap, bucket]), pk.float(keep, &[1, 1, cap, 1]))
+        });
+        let conv_pad = cfg.qkv_conv_taps - 1;
+        let conv_slot = (!whole).then(|| pk.float(select_rows_host(n, conv_pad, conv_pad + bucket), &[1, conv_pad, conv_pad + bucket]));
+        let last_slot = matches!(out, Output::Last).then(|| pk.float(select_rows_host(n - 1, 1, bucket), &[1, 1, bucket]));
+        let (fbuf, ibuf) = pk.upload(dev);
+
+        let ids = Pack::get_int(&ibuf, ids_slot);
+        let x = self.embedding.clone().select(0, ids).reshape([1, bucket, d]).mul_scalar((d as f32).sqrt());
+        let (ek, ev): (Vec<_>, Vec<_>) = self
+            .engram_kv(st, fetched_slots.iter().map(|s| Pack::get::<3>(&fbuf, s)).collect(), Pack::get::<3>(&fbuf, &tail_slot))
+            .into_iter()
+            .unzip();
+        let (cos, sin) = (Pack::get::<4>(&fbuf, &cos_slot), Pack::get::<4>(&fbuf, &sin_slot));
+        let causal = Pack::get::<4>(&fbuf, &causal_slot);
+        let local = local_slot.map(|s| Pack::get::<4>(&fbuf, &s)).unwrap_or_else(|| causal.clone());
+        let place = place_slots.map(|(p, k)| (Pack::get::<4>(&fbuf, &p).repeat_dim(1, cfg.num_kv_heads), Pack::get::<4>(&fbuf, &k)));
+        let conv_rows = conv_slot.map(|s| Pack::get::<3>(&fbuf, &s));
 
         let lanes = cfg.mhc_lanes;
         let mut stream = x.clone().unsqueeze_dim::<4>(2).repeat_dim(2, lanes); // [1, T, lanes, d]
@@ -386,7 +437,7 @@ impl Needle {
         let h = zc_norm(stream.mean_dim(2).reshape([1, bucket, d]), &self.final_norm);
         let logits = match out {
             Output::Last => {
-                let last = select_rows(dev, n - 1, 1, bucket);
+                let last = Pack::get::<3>(&fbuf, last_slot.as_ref().unwrap());
                 linear(last.matmul(h.clone()), &self.embedding_t)
             }
             Output::All | Output::Trace => linear(h.clone(), &self.embedding_t),
@@ -404,23 +455,20 @@ impl Needle {
     /// One mHC step: read a mix of lanes, run the block, write back through a Sinkhorn mixer.
     fn advance(&self, layer: &Layer, stream: Tensor<4>, lane: usize, block: impl FnOnce(Tensor<3>) -> Tensor<3>) -> Tensor<4> {
         let [b, t, n, c] = stream.dims();
-        let dev = &self.device;
         let hc = &layer.mhc;
-        let onehot: Vec<f32> = (0..n).map(|i| if i == lane { 1.0 } else { 0.0 }).collect();
-        let pre_off: Vec<f32> = onehot.iter().map(|o| 8.0 * o - 4.0).collect();
-        let post_off: Vec<f32> = onehot.iter().map(|o| -4.0 * (1.0 - o)).collect();
+        let (pre_off, post_off) = &self.lane_offsets[lane];
 
         let nx = rms_unit(stream.clone().reshape([b, t, n * c]));
         let proj = linear(nx, &hc.phi);
         let hpre = sigmoid(
             proj.clone().narrow(2, 0, n).mul_scalar(hc.a_pre)
-                + (hc.b_pre.clone() + row(dev, &pre_off)).unsqueeze::<3>(),
+                + (hc.b_pre.clone() + pre_off.clone()).unsqueeze::<3>(),
         );
         let u = (hpre.unsqueeze_dim::<4>(3) * stream.clone()).sum_dim(2).reshape([b, t, c]);
         let y = block(u.clone()) - u;
         let hpost = sigmoid(
             proj.clone().narrow(2, n, n).mul_scalar(hc.a_post)
-                + (hc.b_post.clone() + row(dev, &post_off)).unsqueeze::<3>(),
+                + (hc.b_post.clone() + post_off.clone()).unsqueeze::<3>(),
         )
         .mul_scalar(2.0);
         let res = proj.narrow(2, 2 * n, n * n).reshape([b, t, n, n]).mul_scalar(hc.a_res)
@@ -469,11 +517,23 @@ impl Needle {
         let pre = proj.clone().narrow(2, 0, nq + nk + nv);
         let qkv = conv_with_tail(pre, ctx.conv_tail, &a.qkv_taps, 1, ctx.conv_rows);
         let gate = proj.narrow(2, nq + nk + nv, h * vd);
+        #[cfg(feature = "wgpu")]
+        let qkv = if self.fused {
+            let half = qk / 2;
+            let (cos, sin) = (ctx.rope.0.clone().reshape([t, half]), ctx.rope.1.clone().reshape([t, half]));
+            crate::kernels::qk_norm_rope(qkv.reshape([b * t, nq + nk + nv]), &a.q_norm, &a.k_norm, cos, sin, nq, nk, qk)
+                .reshape([b, t, nq + nk + nv])
+        } else {
+            qkv
+        };
         let q = qkv.clone().narrow(2, 0, nq).reshape([b, t, h, qk]).swap_dims(1, 2);
         let k = qkv.clone().narrow(2, nq, nk).reshape([b, t, kvh, qk]).swap_dims(1, 2);
         let v = qkv.narrow(2, nq + nk, nv).reshape([b, t, kvh, vd]).swap_dims(1, 2);
-        let q = apply_rope(zc_norm(q, &a.q_norm), ctx.rope);
-        let k = apply_rope(zc_norm(k, &a.k_norm), ctx.rope);
+        let (q, k) = if self.fused {
+            (q, k)
+        } else {
+            (apply_rope(zc_norm(q, &a.q_norm), ctx.rope), apply_rope(zc_norm(k, &a.k_norm), ctx.rope))
+        };
 
         // Write this chunk's real keys/values into the fixed-capacity cache.
         let (kc, vc) = ctx.cache;
@@ -492,6 +552,19 @@ impl Needle {
         // as one taller query block per kv head. The mask is pre-tiled to match.
         let rep = h / kvh;
         let q = q.reshape([b, kvh, rep * t, qk]);
+        #[cfg(feature = "wgpu")]
+        if self.fused && b == 1 && t <= FUSED_ATTN_MAX_ROWS {
+            let cap = kc.dims()[2];
+            let out = crate::kernels::attn_rows(
+                q.reshape([kvh, rep * t, qk]),
+                kc.clone().reshape([kvh, cap, qk]),
+                vc.clone().reshape([kvh, cap, vd]),
+                ctx.mask.clone().reshape([rep * t, cap]),
+                1.0 / (qk as f32).sqrt(),
+            );
+            let out = out.reshape([b, h, t, vd]).swap_dims(1, 2).reshape([b, t, h * vd]) * sigmoid(gate);
+            return linear(out, &a.out);
+        }
         let scores = q.matmul(kc.clone().swap_dims(2, 3)).div_scalar((qk as f32).sqrt()) + ctx.mask.clone();
         let out = softmax(scores, 3).matmul(vc.clone()).reshape([b, h, t, vd]);
         let out = out.swap_dims(1, 2).reshape([b, t, h * vd]) * sigmoid(gate);
@@ -516,9 +589,8 @@ impl Needle {
         z.mul(bc(&m.d4)).narrow(1, 0, d).reshape([b, t, d])
     }
 
-    /// Hashed n-gram memory for the chunk `padded` (first `n` real): one `(key, value)` pair
-    /// `[1, bucket, d]` per Engram site. Updates the value-conv tails in `st`.
-    fn engram_kv(&self, st: &mut State, padded: &[u32], n: usize) -> Vec<(Tensor<3>, Tensor<3>)> {
+    /// Engram table rows and validity for the chunk `padded` (first `n` real), host side.
+    fn engram_host(&self, st: &State, padded: &[u32], n: usize) -> (Vec<usize>, Vec<f32>) {
         let cfg = &self.config;
         let bucket = padded.len();
         let p0 = st.pos;
@@ -533,22 +605,22 @@ impl Needle {
         let mut ok = Vec::with_capacity(bucket * tables);
         for (ti, r) in idx.iter().enumerate() {
             for (tab, &i) in r.iter().enumerate() {
-                rows.push((tab * cfg.engram_slots + i as usize) as i32);
+                rows.push(tab * cfg.engram_slots + i as usize);
                 let order = ENGRAM_ORDERS[tab / heads];
                 ok.push(if ti < n && p0 + ti + 1 >= order { 1.0f32 } else { 0.0 });
             }
         }
-        let dev = &self.device;
-        let rows = Tensor::<1, Int>::from_data(TensorData::new(rows, [bucket * tables]), dev);
-        let ok: Tensor<2> = Tensor::from_data(TensorData::new(ok, [bucket * tables, 1]), dev);
-        let pad = (ENGRAM_CONV_TAPS - 1) * ENGRAM_DILATION;
-        let tail_rows = select_rows(dev, n, pad, pad + bucket);
+        (rows, ok)
+    }
+
+    /// Hashed n-gram memory: one `(key, value)` pair `[1, bucket, d]` per Engram site.
+    /// Updates the value-conv tails in `st`.
+    fn engram_kv(&self, st: &mut State, fetched: Vec<Tensor<3>>, tail_rows: Tensor<3>) -> Vec<(Tensor<3>, Tensor<3>)> {
         self.engrams
             .iter()
             .zip(st.engram_tail.iter_mut())
-            .map(|(e, tail)| {
-                let fetched = e.table.clone().select(0, rows.clone()) * ok.clone();
-                let flat = fetched.reshape([1, bucket, tables * ENGRAM_SUB_DIM]);
+            .zip(fetched)
+            .map(|((e, tail), flat)| {
                 let k = linear(flat.clone(), &e.key);
                 let v = conv_with_tail(linear(flat, &e.value), tail, &e.taps, ENGRAM_DILATION, Some(&tail_rows));
                 (k, v)
@@ -556,24 +628,6 @@ impl Needle {
             .collect()
     }
 
-    /// RoPE tables for positions `p0..p0 + t`.
-    fn rope(&self, p0: usize, t: usize) -> (Tensor<4>, Tensor<4>) {
-        let hd = self.config.qk_head_dim;
-        let half = hd / 2;
-        let theta = self.config.rope_theta;
-        let mut cos = Vec::with_capacity(t * half);
-        let mut sin = Vec::with_capacity(t * half);
-        for p in p0..p0 + t {
-            for i in 0..half {
-                let f = 1.0 / theta.powf((2 * i) as f32 / hd as f32);
-                let a = p as f32 * f;
-                cos.push(a.cos());
-                sin.push(a.sin());
-            }
-        }
-        let mk = |v: Vec<f32>| Tensor::from_data(TensorData::new(v, [1, 1, t, half]), &self.device);
-        (mk(cos), mk(sin))
-    }
 }
 
 fn apply_rope(x: Tensor<4>, (cos, sin): (&Tensor<4>, &Tensor<4>)) -> Tensor<4> {
@@ -595,10 +649,10 @@ fn kron_apply(z: Tensor<2>, (a, b): &(Tensor<2>, Tensor<2>)) -> Tensor<2> {
     out.swap_dims(1, 2).reshape([n, sa * sb])
 }
 
-/// Additive attention mask `[1, 1, rep * T, C]` for queries at positions `p0..p0 + T` over a
-/// cache of `C` slots: causal, at most `window` tokens back, tiled `rep` times down the rows for
-/// grouped query heads.
-fn mask_bias(dev: &Device, p0: usize, t: usize, cap: usize, window: usize, rep: usize) -> Tensor<4> {
+/// Additive attention mask `[rep * T, C]` for queries at positions `p0..p0 + T` over a cache of
+/// `C` slots: causal, at most `window` tokens back, tiled `rep` times down the rows for grouped
+/// query heads.
+fn mask_host(p0: usize, t: usize, cap: usize, window: usize, rep: usize) -> Vec<f32> {
     let mut m = vec![MASKED; t * cap];
     for i in 0..t {
         let q = p0 + i;
@@ -608,31 +662,92 @@ fn mask_bias(dev: &Device, p0: usize, t: usize, cap: usize, window: usize, rep: 
             }
         }
     }
-    let m = m.repeat(rep);
-    Tensor::from_data(TensorData::new(m, [1, 1, rep * t, cap]), dev)
+    m.repeat(rep)
 }
 
 /// Placement of a chunk's first `n` (of `bucket`) rows into cache slots `p0..p0 + n`:
-/// `P [1, kvh, C, bucket]` and the complementary keep mask `[1, 1, C, 1]`.
-fn placement(dev: &Device, p0: usize, n: usize, bucket: usize, cap: usize, kvh: usize) -> (Tensor<4>, Tensor<4>) {
+/// `P [C, bucket]` and the complementary keep mask `[C]`.
+fn placement_host(p0: usize, n: usize, bucket: usize, cap: usize) -> (Vec<f32>, Vec<f32>) {
     let mut p = vec![0f32; cap * bucket];
     let mut keep = vec![1f32; cap];
     for i in 0..n {
         p[(p0 + i) * bucket + i] = 1.0;
         keep[p0 + i] = 0.0;
     }
-    let p: Tensor<4> = Tensor::from_data(TensorData::new(p, [1, 1, cap, bucket]), dev);
-    (p.repeat_dim(1, kvh), Tensor::from_data(TensorData::new(keep, [1, 1, cap, 1]), dev))
+    (p, keep)
 }
 
-/// One-hot row selector `[1, k, rows]` picking rows `start..start + k`. Selecting by matmul keeps
+/// One-hot row selector `[k, rows]` picking rows `start..start + k`. Selecting by matmul keeps
 /// the offset in the data, so shapes (and compiled kernels) do not depend on it.
-fn select_rows(dev: &Device, start: usize, k: usize, rows: usize) -> Tensor<3> {
+fn select_rows_host(start: usize, k: usize, rows: usize) -> Vec<f32> {
     let mut s = vec![0f32; k * rows];
     for i in 0..k {
         s[i * rows + start + i] = 1.0;
     }
-    Tensor::from_data(TensorData::new(s, [1, k, rows]), dev)
+    s
+}
+
+/// RoPE tables `[T, hd / 2]` for positions `p0..p0 + t`.
+fn rope_host(cfg: &Config, p0: usize, t: usize) -> (Vec<f32>, Vec<f32>) {
+    let hd = cfg.qk_head_dim;
+    let half = hd / 2;
+    let mut cos = Vec::with_capacity(t * half);
+    let mut sin = Vec::with_capacity(t * half);
+    for p in p0..p0 + t {
+        for i in 0..half {
+            let f = 1.0 / cfg.rope_theta.powf((2 * i) as f32 / hd as f32);
+            let a = p as f32 * f;
+            cos.push(a.cos());
+            sin.push(a.sin());
+        }
+    }
+    (cos, sin)
+}
+
+/// Host data for one step, uploaded as one float and one int buffer and sliced on the device.
+#[derive(Default)]
+struct Pack {
+    f: Vec<f32>,
+    i: Vec<i32>,
+}
+
+struct Slot {
+    off: usize,
+    shape: Vec<usize>,
+}
+
+impl Pack {
+    fn float(&mut self, data: Vec<f32>, shape: &[usize]) -> Slot {
+        assert_eq!(data.len(), shape.iter().product::<usize>());
+        let off = self.f.len();
+        self.f.extend(data);
+        Slot { off, shape: shape.to_vec() }
+    }
+
+    fn int(&mut self, data: Vec<i32>) -> (usize, usize) {
+        let off = self.i.len();
+        let len = data.len();
+        self.i.extend(data);
+        (off, len)
+    }
+
+    fn upload(self, dev: &Device) -> (Tensor<1>, Tensor<1, Int>) {
+        let (nf, ni) = (self.f.len(), self.i.len());
+        (
+            Tensor::from_data(TensorData::new(self.f, [nf]), dev),
+            Tensor::from_data(TensorData::new(self.i, [ni]), dev),
+        )
+    }
+
+    fn get<const D: usize>(buf: &Tensor<1>, s: &Slot) -> Tensor<D> {
+        let len = s.shape.iter().product();
+        let shape: [usize; D] = s.shape.clone().try_into().expect("slot rank");
+        buf.clone().narrow(0, s.off, len).reshape(shape)
+    }
+
+    fn get_int(buf: &Tensor<1, Int>, (off, len): (usize, usize)) -> Tensor<1, Int> {
+        buf.clone().narrow(0, off, len)
+    }
 }
 
 /// Causal depthwise conv over `[tail ; x]`, updating `tail` to the last rows before the padding.
