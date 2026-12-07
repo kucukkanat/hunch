@@ -5,7 +5,7 @@
 // Kinds: "json" (one value), "jsonl" (one value per line), "state" (plain text or JSON).
 // ---------------------------------------------------------------------------------------------
 import { h, type Child } from "./dom";
-import type { RoleCtx, RoleDoc } from "./roles";
+import { type RoleCtx, type RoleDoc, type RoleInfo, currentLink, keyRole, valueRole, hideRoleTip, highlightLink, onLinkChange, roleLegend, showRoleTip } from "./roles";
 import { type DomainIssue, type Issue, type Loc, type Deco, define, esc, highlightLine, isObj, parentPtr, parseJson, parseJsonl, ptr, unptr } from "./json";
 
 export type Mode = "raw" | "object";
@@ -77,6 +77,16 @@ interface Analysis {
   errors: number;
   warnings: number;
   summary: string;
+  /** Where each value and key sits in the text (raw view only). */
+  locs?: Map<string, Loc>;
+}
+
+/** A key or primitive value in the raw text with its field role. */
+interface RoleSpan {
+  s: number;
+  e: number;
+  info: RoleInfo;
+  name: string;
 }
 
 const typeOf = (v: unknown) => (v === null ? "null" : Array.isArray(v) ? "array" : typeof v) as "null" | "array" | "object" | "string" | "number" | "boolean";
@@ -160,7 +170,7 @@ export function jsonEditor(o: EditorOptions): EditorHandle {
       }
     issues.sort((a, b) => (a.severity === b.severity ? a.start - b.start : a.severity === "error" ? -1 : 1));
     const errors = issues.filter((i) => i.severity === "error").length;
-    return { textMode, syntaxOk, value, issues, errors, warnings: issues.length - errors, summary: syntaxOk && !textMode && o.summary ? o.summary(value) : "" };
+    return { textMode, syntaxOk, value, issues, errors, warnings: issues.length - errors, summary: syntaxOk && !textMode && o.summary ? o.summary(value) : "", locs };
   }
 
   function analyze(t: string): Analysis {
@@ -187,6 +197,7 @@ export function jsonEditor(o: EditorOptions): EditorHandle {
     "div",
     { class: "je" },
     h("div", { class: "je-bar" }, o.label && h("span", { class: "je-label" }, o.label), h("div", { class: "seg", role: "group", "aria-label": "Editor view" }, objBtn, rawBtn), h("span", { class: "je-sp" }), expandBtn, collapseBtn, formatBtn),
+    o.roles ? h("div", { class: "je-legend" }, roleLegend()) : null,
     scroll,
     lintEl,
   );
@@ -279,6 +290,12 @@ export function jsonEditor(o: EditorOptions): EditorHandle {
     code.append(document.createTextNode(" "));
     ta.addEventListener("input", onInput);
     ta.addEventListener("keydown", onKey);
+    if (o.roles) {
+      ta.addEventListener("mousemove", onHover);
+      ta.addEventListener("mouseleave", leaveHover);
+      ta.addEventListener("wheel", leaveHover, { passive: true });
+      for (const ev of ["keyup", "mouseup", "focus"]) ta.addEventListener(ev, caretLink);
+    }
     scroll.replaceChildren(h("div", { class: "je-grid" }, gutter, code, ta));
     paint();
   }
@@ -289,6 +306,122 @@ export function jsonEditor(o: EditorOptions): EditorHandle {
     A = analyze(text);
     paint();
     renderLint();
+    caretLink();
+  }
+
+  // ------------------------------------------------------------------ raw view: field roles
+  let spansFor: Analysis | undefined;
+  let spans: RoleSpan[] = [];
+  let linkCount = new Map<string, number>();
+  const roleCache = new Map<string, { info: RoleInfo; name: string } | null>();
+  let roleSig = "";
+  /** Role decorations by line text from the last parse that succeeded (JSON only): keeps colors steady while a keystroke breaks the syntax. */
+  let lastGood = new Map<string, Deco[]>();
+
+  /** Roles of every key and primitive value in the current text; computed once per analysis. */
+  function roleSpans(): RoleSpan[] {
+    if (spansFor === A) return spans;
+    spansFor = A;
+    spans = [];
+    linkCount = new Map();
+    if (!o.roles || A.textMode || !A.locs) return spans;
+    const doc = o.roles;
+    const ctx = o.roleCtx?.() ?? {};
+    // Roles depend on the questions only through their names and types.
+    const sig = `${ctx.qname ?? ""}|${Object.entries(ctx.questions ?? {}).map(([k, v]) => `${k}:${isObj(v) ? String(v.type) : "-"}`).join("\u0001")}`;
+    if (sig !== roleSig || roleCache.size > 50000) {
+      roleCache.clear();
+      roleSig = sig;
+    }
+    const add = (s: number, e: number, r: { info: RoleInfo; name: string } | null) => {
+      if (!r) return;
+      spans.push({ s, e, info: r.info, name: r.name });
+      if (r.info.link) linkCount.set(r.info.link, (linkCount.get(r.info.link) ?? 0) + 1);
+    };
+    for (const [path, l] of A.locs) {
+      if (l.keyStart !== undefined) {
+        const ck = `k${path}`;
+        let r = roleCache.get(ck);
+        if (r === undefined) {
+          const info = keyRole(doc, path, ctx);
+          roleCache.set(ck, (r = info ? { info, name: unptr(path).pop() ?? "" } : null));
+        }
+        add(l.keyStart, l.keyEnd!, r);
+      }
+      const c = text[l.start];
+      if (l.end <= l.start || c === "{" || c === "[") continue;
+      const raw = text.slice(l.start, l.end);
+      const ck = `v${path}\u0000${raw}`;
+      let r = roleCache.get(ck);
+      if (r === undefined) {
+        const v: unknown = JSON.parse(raw);
+        const info = valueRole(doc, path, v, ctx);
+        roleCache.set(ck, (r = info ? { info, name: typeof v === "string" ? v : raw } : null));
+      }
+      add(l.start, l.end, r);
+    }
+    return spans;
+  }
+
+  const spanAt = (off: number, inclusiveEnd = false) => roleSpans().find((r) => r.s <= off && (off < r.e || (inclusiveEnd && off === r.e)));
+
+  /** Lights up every place the name under the caret appears, here and in the other views. */
+  function caretLink() {
+    if (!o.roles || !ta || A.textMode) return;
+    linked ||= root.isConnected;
+    const p = ta.selectionStart;
+    highlightLink(spanAt(p, true)?.info.link ?? "");
+  }
+
+  let hoverEv: MouseEvent | undefined;
+  let hoverRaf = 0;
+  function onHover(e: MouseEvent) {
+    hoverEv = e;
+    hoverRaf ||= requestAnimationFrame(() => {
+      hoverRaf = 0;
+      if (hoverEv) hoverTip(hoverEv);
+    });
+  }
+  function leaveHover() {
+    hoverEv = undefined;
+    hideRoleTip();
+  }
+  function hoverTip(e: MouseEvent) {
+    const off = offsetAt(e.clientX, e.clientY);
+    const r = off === undefined ? undefined : spanAt(off);
+    if (!r) return hideRoleTip();
+    const n = r.info.link ? linkCount.get(r.info.link) ?? 0 : 0;
+    showRoleTip(r.info, e.clientX, e.clientY, r.name, r.info.link ? `Appears ${n} ${n === 1 ? "time" : "times"} in this editor` : undefined);
+  }
+
+  /** The text offset of the character under a client point (the layer is monospace, no wrapping). */
+  function offsetAt(x: number, y: number): number | undefined {
+    if (!code || A.textMode) return undefined;
+    const m = metrics();
+    const box = code.getBoundingClientRect();
+    const li = Math.floor((y - box.top - m.pt) / m.lh);
+    const line = paintLines[li];
+    if (line === undefined) return undefined;
+    const px = (x - box.left - m.pl) / m.cw;
+    if (px < 0) return undefined;
+    let col = 0;
+    for (let i = 0; i < line.length; i++) {
+      const w = line[i] === "\t" ? 2 - (col % 2) : 1;
+      if (px < col + w) return paintStarts[li] + i;
+      col += w;
+    }
+    return undefined;
+  }
+
+  // Re-paint when the linked name changes anywhere on the page; drop the listener once this editor is gone.
+  let linked = false;
+  if (o.roles) {
+    requestAnimationFrame(() => (linked ||= root.isConnected));
+    const off = onLinkChange(() => {
+      if (!root.isConnected) return void (linked && off());
+      linked = true;
+      if (view.mode === "raw") paint();
+    });
   }
 
   function paint() {
@@ -320,6 +453,9 @@ export function jsonEditor(o: EditorOptions): EditorHandle {
         (decos.get(li) ?? decos.set(li, []).get(li)!).push([s, e, cls]);
         if (marks.get(li) !== "e") marks.set(li, is.severity === "error" ? "e" : "w");
       }
+    if (o.roles && !A.textMode) roleDecos(lines, starts, lineAt, decos);
+    paintLines = lines;
+    paintStarts = starts;
     const keys = lines.map((l, i) => `${A.textMode ? "t" : "j"}${decos.get(i)?.join(";") ?? ""}\u0001${l}`);
     // Replace only the lines that changed (common prefix/suffix stay).
     let a = 0;
@@ -343,6 +479,32 @@ export function jsonEditor(o: EditorOptions): EditorHandle {
       gutterKey = gk;
       gutter.innerHTML = A.textMode ? "" : lines.map((_, i) => (marks.has(i) ? `<span class="${marks.get(i)}">${i + 1}</span>` : String(i + 1))).join("\n") + "\n ";
     }
+  }
+
+  let paintLines: string[] = [];
+  let paintStarts: number[] = [];
+
+  function roleDecos(lines: string[], starts: number[], lineAt: (x: number) => number, decos: Map<number, Deco[]>) {
+    const link = currentLink();
+    const byLine = new Map<number, Deco[]>();
+    for (const r of roleSpans()) {
+      const li = lineAt(r.s);
+      const s = r.s - starts[li];
+      const e = Math.min(r.e - starts[li], lines[li].length);
+      (byLine.get(li) ?? byLine.set(li, []).get(li)!).push([s, e, `r-${r.info.role}${link && r.info.link === link ? " r-link-on" : ""}`]);
+    }
+    if (o.kind !== "jsonl") {
+      if (A.syntaxOk) lastGood = new Map([...byLine].map(([li, d]) => [lines[li], d.map((x): Deco => [x[0], x[1], x[2].replace(" r-link-on", "")])]));
+      else {
+        const err = A.issues.find((i) => i.severity === "error" && i.start >= 0);
+        const from = err ? lineAt(err.start) + 1 : lines.length;
+        for (let li = from; li < lines.length; li++) {
+          const d = lastGood.get(lines[li]);
+          if (d && !byLine.has(li)) byLine.set(li, d);
+        }
+      }
+    }
+    for (const [li, d] of byLine) decos.set(li, [...(decos.get(li) ?? []), ...d]);
   }
 
   function insert(s: string) {
@@ -370,6 +532,7 @@ export function jsonEditor(o: EditorOptions): EditorHandle {
 
   function onKey(e: KeyboardEvent) {
     const t = ta!;
+    if (o.roles) hideRoleTip();
     if (e.key === "Escape") return void (escTab = true);
     if (e.key === "Tab" && escTab) return void (escTab = false);
     escTab = false;
@@ -417,10 +580,11 @@ export function jsonEditor(o: EditorOptions): EditorHandle {
     }
   }
 
+  let measure: CanvasRenderingContext2D | undefined;
   function metrics() {
     const cs = getComputedStyle(code!);
     const lh = parseFloat(cs.lineHeight) || 20;
-    const ctx = document.createElement("canvas").getContext("2d")!;
+    const ctx = (measure ??= document.createElement("canvas").getContext("2d")!);
     ctx.font = cs.font;
     return { lh, cw: ctx.measureText("0000000000").width / 10, pt: parseFloat(cs.paddingTop), pl: parseFloat(cs.paddingLeft) };
   }

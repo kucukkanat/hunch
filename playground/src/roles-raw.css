@@ -1,0 +1,13 @@
+/* ---------- field roles: the raw JSON editor (highlight layer, legend row) ---------- */
+.je-legend { padding: 5px 12px; border-bottom: 1px solid var(--line); background: var(--sheet); }
+.je-legend .role-legend { font-size: 11.5px; gap: 12px; }
+
+/* No font-weight here: the transparent textarea on top must keep the exact same glyph widths. */
+.je-code .r-fixed { color: var(--role-fixed); text-shadow: .35px 0 0 currentColor; }
+.je-code .r-enum { color: #2c46f0; text-shadow: .35px 0 0 currentColor; }
+.je-code .r-name { color: var(--role-name); text-decoration: underline dotted; text-decoration-skip-ink: none; text-underline-offset: 3px; }
+.je-code .r-name.j-err { text-decoration: wavy underline var(--bad); }
+.je-code .r-name.j-warn { text-decoration: wavy underline var(--j-warn); }
+/* content keeps the normal JSON colors */
+
+.je-code .r-link-on { background: var(--role-name-bg); outline: 1.5px solid var(--role-name); outline-offset: 0; border-radius: 3px; }
