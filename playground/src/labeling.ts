@@ -62,6 +62,20 @@ export function openRow(i: number, state?: unknown, res?: DecisionResponse, ques
 }
 
 const hasGuess = (v: unknown) => v !== undefined && !(Array.isArray(v) && v.length === 0);
+// Touch screens select text with a long-press and drag handles, which never fires mouseup:
+// once the selection has settled inside a state block, tell that block to capture it.
+let selTimer = 0;
+document.addEventListener("selectionchange", () => {
+  if (!matchMedia("(pointer: coarse)").matches) return;
+  clearTimeout(selTimer);
+  selTimer = window.setTimeout(() => {
+    const s = getSelection();
+    if (!s || s.isCollapsed || !s.anchorNode) return;
+    const n = s.anchorNode;
+    (n instanceof Element ? n : n.parentElement)?.closest(".lab-text")?.dispatchEvent(new Event("labsel"));
+  }, 700);
+});
+
 const skey = (s: unknown) => (typeof s === "string" ? s : JSON.stringify(s));
 const HL = ["var(--hl-1)", "var(--hl-2)", "var(--hl-3)", "var(--hl-4)", "var(--hl-5)", "var(--hl-6)"];
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -466,7 +480,11 @@ export function dataTab(ctx: DataCtx): HTMLElement {
     DV.active = 0;
     if (!keepEditing) DV.editingState = false;
     paint();
-    root.querySelector<HTMLElement>(".lab-card")?.focus({ preventScroll: true });
+    const c = root.querySelector<HTMLElement>(".lab-card");
+    c?.focus({ preventScroll: true });
+    // On a phone the list sits under the card: bring the card back into view.
+    const top = c?.getBoundingClientRect().top ?? 0;
+    if (c && (top < 0 || top > innerHeight * 0.6)) c.scrollIntoView({ block: "start", behavior: "smooth" });
   }
 
   // ------------------------------------------------------------------ suggestions
@@ -726,8 +744,8 @@ export function dataTab(ctx: DataCtx): HTMLElement {
         at = m.end;
       }
       el.append(f.text.slice(at) || (f.text ? "" : "​"));
-      if (spansQ)
-        el.addEventListener("mouseup", () => {
+      if (spansQ) {
+        const capture = () => {
           const s = getSelection();
           if (!s || s.isCollapsed || !el.contains(s.anchorNode) || !el.contains(s.focusNode)) return;
           const range = s.getRangeAt(0);
@@ -745,7 +763,10 @@ export function dataTab(ctx: DataCtx): HTMLElement {
           s.removeAllRanges();
           paint();
           root.querySelector<HTMLElement>(".lab-card")?.focus({ preventScroll: true });
-        });
+        };
+        el.addEventListener("mouseup", capture);
+        el.addEventListener("labsel", capture);
+      }
       return el;
     };
     const isText = typeof r.state === "string";
