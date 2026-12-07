@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "sync": "rm -rf public/datasets && mkdir -p public/datasets && cp ../datasets/index.json public/datasets/ && for d in ../datasets/*/; do cp -r \"$d\" public/datasets/; done",
+    "sync": "rm -rf public/datasets && mkdir -p public/datasets && cp ../datasets/index.json public/datasets/ && for d in ../datasets/*/; do cp -R \"${d%/}\" public/datasets/; done",
     "dev": "bun run sync && vite",
     "build": "bun run sync && tsc --noEmit && vite build",
     "preview": "vite preview"
