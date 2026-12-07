@@ -17,8 +17,10 @@ import {
 export interface TrainOptions {
   /** `lora` (default and only): train a LoRA adapter on Needle's attention projections. */
   method?: "lora";
-  /** Passes over the data (default 5). */
+  /** Passes over the data (default: enough passes for `steps` optimizer steps). */
   epochs?: number;
+  /** Optimizer steps to aim for when `epochs` is not set (default 300). Needle needs a few hundred steps to learn a task, however many rows you have. */
+  steps?: number;
   /** Peak learning rate (default 2e-3), with warmup and cosine decay. */
   lr?: number;
   /** Examples per optimizer step (default 8). */
@@ -131,7 +133,8 @@ export class Model {
   async trainInPlace(task: string, questions: Questions, examples: Example[], opts: TrainOptions = {}): Promise<TrainReport> {
     const o = {
       method: opts.method ?? "lora",
-      epochs: opts.epochs ?? 5,
+      epochs: opts.epochs ?? null,
+      steps: opts.steps ?? 300,
       lr: opts.lr ?? 2e-3,
       batch_size: opts.batchSize ?? 8,
       validation: opts.validation ?? 0.2,

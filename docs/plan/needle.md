@@ -183,3 +183,23 @@ Browser WebGPU first came out slower than the browser's CPU path (~185 ms per de
 Chrome, Apple-silicon Mac, depth 4: one ticket-triage answer 2.5 s on WebGPU (1.7 s on the browser CPU); one training step of 4 rows 0.7 s on WebGPU against 11.9 s on the browser CPU, with identical losses. WebGPU is the browser default again.
 
 Next for speed: generation is now dispatch-bound (~35 ms per token, dozens of small kernels per layer). Whole-layer decode kernels would cut that several-fold; batching rows into one padded batch would cut training dispatches by the batch size.
+
+### Needle against v0.1.0 (2026-12-07)
+
+Ticket-triage, fixed split (seed-0 shuffle: 240 training rows, 160 held out), accuracy on urgent / team / severity:
+
+| model | training | urgent | team | severity | train time |
+|---|---|---|---|---|---|
+| v0.1.0 nano (BGE micro, 10 MB) | 240 rows, 30 epochs of heads | 0.975 | 1.000 | 0.831 | 2 s |
+| v0.1.0 nano | 80 rows | 0.775 | 1.000 | 0.525 | <1 s |
+| Needle-4 (15 MB) | 240 rows, 150 steps | 0.819 | 1.000 | 0.569 | 132 s |
+| Needle-4 | 240 rows, 300 steps | 0.975 | 1.000 | 0.994 | 243 s |
+| Needle-8 (28 MB) | 240 rows, 60 steps | 0.700 | 0.900 | 0.506 | 108 s |
+| Needle-8 | 240 rows, 150 steps | 0.981 | 1.000 | 1.000 | 272 s |
+| Needle-8 | 80 rows, 150 steps | 0.981 | 0.975 | 0.994 | 233 s |
+
+- Accuracy tracks optimizer steps. The old default (5 epochs) gave 100 steps on 160 rows, which explains the earlier "worse than v0.1.0" impression. Training now aims for 300 steps (`steps`); `epochs` follows from the row count.
+- With enough steps Needle-4 matches Needle-8, so it is the default model.
+- Needle learns from far less data (80 rows) than v0.1.0's heads did. v0.1.0 still wins on training speed and zero-shot accuracy: untrained Needle-8 scores 0.44 / 0.60 / 0.26.
+- Loss on answer-value tokens only (skipping JSON scaffolding) gave no consistent gain: AdamW normalizes gradient scale. Not adopted.
+- Moderation is saturated for both (1.00), so it is not a useful benchmark.

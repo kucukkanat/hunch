@@ -17,7 +17,7 @@ fn main() -> hunch_core::Result<()> {
         .map(|l| serde_json::from_str(l).unwrap())
         .collect();
 
-    let opts = TrainOptions { epochs: 2, ..Default::default() };
+    let opts = TrainOptions { epochs: Some(2), ..Default::default() };
     let report = hunch_core::train::train_task(&mut model, "triage", &questions, &rows, &opts, |p| {
         println!("step {}/{} loss {:.4}", p.step, p.total, p.loss);
         true

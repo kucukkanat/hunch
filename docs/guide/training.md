@@ -44,7 +44,8 @@ Rows missing a question are skipped (`report.skipped`). Soft labels train on the
 
 | option | default | |
 |---|---|---|
-| `epochs` | 5 | passes over the data |
+| `steps` | 300 | optimizer steps to aim for; the number of passes follows from the row count |
+| `epochs` | from `steps` | passes over the data; overrides `steps` |
 | `lr` | 2e-3 | peak learning rate |
 | `batchSize` | 8 | rows per optimizer step |
 | `validation` | 0.2 | held-out fraction |
@@ -55,7 +56,16 @@ Rows missing a question are skipped (`report.skipped`). Soft labels train on the
 
 ## How much data, how long
 
-On the sample ticket-triage task at depth 8, 160 rows (128 trained, 32 held out) for 6 epochs at lr 2e-3 reach 0.97 accuracy on the team, 0.94 on severity and 0.91 on urgency, from roughly 0.6, 0.4 and 0.5 zero-shot. That takes about 3.5 minutes on an Apple-silicon GPU through the CLI (`hunch --gpu train`), about 4 times longer on its CPU. With few rows the learning rate matters most: at 1e-3 the same data barely moves. In Chrome on WebGPU, a step of 4 rows at depth 4 takes about 0.7 s (about 12 s on the browser's CPU path), and the playground trains needle-8 on 160 rows (about 2.9 s per step of 8 rows) in a few minutes.
+What matters most is the number of optimizer steps, not the number of rows. On the sample ticket-triage task, scored on 160 held-out rows:
+
+| model | training | urgent | team | severity | time (Apple-silicon GPU) |
+|---|---|---|---|---|---|
+| depth 4 | 240 rows, 150 steps | 0.82 | 1.00 | 0.57 | 2.2 min |
+| depth 4 | 240 rows, 300 steps | 0.98 | 1.00 | 0.99 | 4 min |
+| depth 8 | 240 rows, 150 steps | 0.98 | 1.00 | 1.00 | 4.5 min |
+| depth 8 | 80 rows, 150 steps | 0.98 | 0.98 | 0.99 | 3.9 min |
+
+Zero-shot, depth 8 scores 0.44, 0.60 and 0.26: train before you rely on it. A few dozen labeled rows are enough when the model gets its steps, so the default aims for 300 steps whatever the row count. In Chrome on WebGPU, a step of 4 rows at depth 4 takes about 0.7 s (about 12 s on the browser's CPU path), and a step of 8 rows at depth 8 about 2.9 s.
 
 A model holds one trained task: training again replaces the adapter. Train on all your questions at once.
 

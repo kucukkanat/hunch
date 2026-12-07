@@ -26,7 +26,11 @@ pub struct Example {
 pub struct TrainOptions {
     /// `lora` (the only method).
     pub method: String,
-    pub epochs: usize,
+    /// Passes over the data. `None` (the default) picks enough passes for `steps` optimizer steps.
+    pub epochs: Option<usize>,
+    /// Optimizer steps to aim for when `epochs` is not set. Needle needs a few hundred steps to
+    /// learn a task whatever the row count: too few leaves it undertrained.
+    pub steps: usize,
     pub lr: f64,
     pub batch_size: usize,
     /// Fraction held out for validation metrics.
@@ -43,11 +47,23 @@ pub struct TrainOptions {
     pub skip_baseline: bool,
 }
 
+/// Default optimizer steps: on the ticket-triage benchmark depth 4 reaches the accuracy of
+/// depth 8 at ~300 steps, and 150 steps leave it undertrained.
+pub const DEFAULT_STEPS: usize = 300;
+
+impl TrainOptions {
+    /// Passes over `rows` training rows: `epochs` if set, else enough for `steps` steps.
+    pub fn epochs_for(&self, rows: usize) -> usize {
+        self.epochs.unwrap_or_else(|| (self.steps * self.batch_size.max(1)).div_ceil(rows.max(1))).max(1)
+    }
+}
+
 impl Default for TrainOptions {
     fn default() -> Self {
         Self {
             method: "lora".into(),
-            epochs: 5,
+            epochs: None,
+            steps: DEFAULT_STEPS,
             lr: 2e-3,
             batch_size: 8,
             validation: 0.2,
@@ -163,7 +179,7 @@ pub async fn train_task_async(
     let zero_shot = if opts.skip_baseline || val_rows.is_empty() { Map::new() } else { evaluate_async(model, questions, &val_rows).await? };
 
     let nopts = nt::TrainOptions {
-        epochs: opts.epochs,
+        epochs: opts.epochs_for(train_seqs.len()),
         lr: opts.lr as f32,
         batch: opts.batch_size.max(1),
         rank: opts.rank,
@@ -203,7 +219,7 @@ pub async fn train_task_async(
     };
     let record = TaskRecord { questions: questions.clone(), report: json!({
         "train_examples": out.train_examples, "validation_examples": out.validation_examples,
-        "metrics": out.metrics, "zero_shot": out.zero_shot, "epochs": opts.epochs, "depth": depth,
+        "metrics": out.metrics, "zero_shot": out.zero_shot, "epochs": nopts.epochs, "depth": depth,
     }) };
     model.install(name, record, adapter);
     Ok(out)

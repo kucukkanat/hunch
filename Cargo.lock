@@ -3366,7 +3366,7 @@ checksum = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9"
 
 [[package]]
 name = "hunch-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "burn",
@@ -3380,7 +3380,7 @@ dependencies = [
 
 [[package]]
 name = "hunch-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "burn",
  "hunch-derive",
@@ -3393,7 +3393,7 @@ dependencies = [
 
 [[package]]
 name = "hunch-derive"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3402,7 +3402,7 @@ dependencies = [
 
 [[package]]
 name = "hunch-needle"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "burn",
  "burn-cubecl",
@@ -3418,7 +3418,7 @@ dependencies = [
 
 [[package]]
 name = "hunch-wasm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "burn",
  "getrandom 0.2.17",

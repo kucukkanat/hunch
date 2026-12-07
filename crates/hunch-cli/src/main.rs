@@ -89,8 +89,12 @@ enum Cmd {
         /// Task name stored in the bundle (defaults to task.json `name`)
         #[arg(long)]
         name: Option<String>,
-        #[arg(long, default_value_t = 5)]
-        epochs: usize,
+        /// Passes over the data (default: enough for --steps optimizer steps)
+        #[arg(long)]
+        epochs: Option<usize>,
+        /// Optimizer steps to aim for when --epochs is not given
+        #[arg(long, default_value_t = hunch_core::train::DEFAULT_STEPS)]
+        steps: usize,
         #[arg(long, default_value_t = 2e-3)]
         lr: f64,
         #[arg(long, default_value_t = 8)]
@@ -311,13 +315,14 @@ fn main() {
             let v = m.embed_texts(&texts).unwrap_or_else(|e| die(e));
             println!("{}", serde_json::to_string(&v).unwrap());
         }
-        Cmd::Train { model, task, data, name, epochs, lr, batch, validation, rank, depth, limit, seed, skip_baseline, out } => {
+        Cmd::Train { model, task, data, name, epochs, steps, lr, batch, validation, rank, depth, limit, seed, skip_baseline, out } => {
             let mut m = load_model(&model, gpu);
             let (tname, questions) = read_task(&task);
             let name = name.unwrap_or(tname);
             let rows = read_examples(&data, limit);
-            let opts = TrainOptions { epochs, lr, batch_size: batch, validation, rank, alpha: 2.0 * rank as f32, depth, seed, skip_baseline, ..Default::default() };
-            eprintln!("training `{name}` on {} rows ({} epochs, depth {})", rows.len(), epochs, depth.unwrap_or(m.depth()));
+            let opts = TrainOptions { epochs, steps, lr, batch_size: batch, validation, rank, alpha: 2.0 * rank as f32, depth, seed, skip_baseline, ..Default::default() };
+            let train_rows = rows.len() - (rows.len() as f32 * validation).round() as usize;
+            eprintln!("training `{name}` on {} rows ({} epochs, depth {})", train_rows, opts.epochs_for(train_rows), depth.unwrap_or(m.depth()));
             let t0 = std::time::Instant::now();
             let report = hunch_core::train::train_task(&mut m, &name, &questions, &rows, &opts, |p| {
                 if p.step == 1 || p.step % 10 == 0 || p.step == p.total {

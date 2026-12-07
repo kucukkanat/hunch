@@ -40,19 +40,19 @@ jobs:
       - name: Build WASM core
         run: bash scripts/build-wasm.sh
 
-      - name: Cache encoder checkpoints
+      - name: Cache the Needle 3 checkpoint
         uses: actions/cache@v4
         with:
-          path: .cache/hf
-          key: hf-${{ hashFiles('scripts/build-models.ts') }}
+          path: ~/.cache/hunch/needle3
+          key: needle3-v1
 
-      - name: Build model tiers
+      - name: Build Needle bundles (depths 4, 8, 20)
         run: bun scripts/build-models.ts playground/public/models
 
       - name: SDK tests
         working-directory: packages/hunch
         env:
-          HUNCH_TEST_MODEL: ${{ github.workspace }}/playground/public/models/hunch-nano.hunch
+          HUNCH_TEST_MODEL: ${{ github.workspace }}/playground/public/models/needle-4.hunch
         run: bun install && bun run build && bun test
 
       - name: Build playground

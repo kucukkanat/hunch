@@ -4,8 +4,8 @@ Post-train your own version of [Needle 3](https://cactuscompute.com/needle), Cac
 
 - **Typed answers with probabilities.** Ask yes/no (`noul`), pick-one (`choice`), rate-on-a-scale (`score`) and extract-the-entities (`spans`) questions about text or JSON. Decoding is constrained to your schema and every closed choice is scored by the model, so answers always parse and come with calibrated probabilities. Same JSON as TypeSafe's Jev.
 - **Tool calls and embeddings.** Needle's native tool calling (OpenAI- and Anthropic-compatible) and 3072-d text embeddings.
-- **Train in the tab.** LoRA post-training on WebGPU in the browser (about 17x faster than the browser's CPU path), or on Metal / Vulkan / CUDA / CPU natively. A few hundred labeled rows, or rows an LLM writes for you.
-- **Small.** Use 2 to 20 of Needle's layers: 15 MB at depth 4, 63 MB at depth 20 (Cactus Quants, 4-bit).
+- **Train in the tab.** LoRA post-training on WebGPU in the browser (about 17x faster than the browser's CPU path), or on Metal / Vulkan / CUDA / CPU natively. Tens to hundreds of labeled rows, or rows an LLM writes for you.
+- **Small.** Use 2 to 20 of Needle's layers: 15 MB at depth 4, 63 MB at depth 20 (Cactus Quants, 4-bit). Trained for ~300 steps, depth 4 matches depth 8 on narrow tasks, and a few dozen labeled rows go a long way.
 - **A faithful port.** Needle 3 reimplemented in Rust on [Burn](https://burn.dev), matching Cactus's JAX reference to ~1e-6 at every layer, with custom CubeCL kernels for the GPU.
 - **Offline by design.** No telemetry, no downloads at runtime, localhost-only server.
 
@@ -14,7 +14,7 @@ Post-train your own version of [Needle 3](https://cactuscompute.com/needle), Cac
 ```sh
 cargo install --git https://github.com/kucukkanat/hunch hunch-cli
 hunch download                                      # Needle 3 checkpoint (Apache-2.0), once
-hunch import --depth 8 -o ~/.cache/hunch/needle-8.hunch
+hunch import --depth 4 -o ~/.cache/hunch/needle-4.hunch
 bun add https://kucukkanat.com/hunch/hunch.tgz
 ```
 
@@ -27,7 +27,7 @@ const Triage = hunch.task({
   severity: q.score("How severe is it?", ["cosmetic", "degraded", "blocked", "outage"]),
 }, "triage");
 
-const model = await hunch.load("needle-8");
+const model = await hunch.load("needle-4");
 const a = await Triage.ask(model, { subject: "Charged twice", body: "Ana here, my card was charged twice" });
 console.log(a.team.choice, a.urgent.noul, a.severity.score);
 

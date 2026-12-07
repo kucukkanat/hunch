@@ -78,7 +78,7 @@ const S = {
   error: "",
   status: "",
   progress: 0,
-  opts: { rows: 160, epochs: 5, lr: 0.002, batchSize: 8, validation: 0.2 },
+  opts: { rows: 160, steps: 300, lr: 0.002, batchSize: 8, validation: 0.2 },
   /** The data shown came from this browser's saved edits, not the sample files. */
   restored: false,
   /** Unapplied edits in the JSON view of "Training data". */
@@ -133,7 +133,7 @@ async function boot() {
   }
   render();
   if (S.datasets.length) await selectDataset(S.datasets[0].name);
-  const first = S.models.find((m) => m.tier === "needle-8") ?? S.models[0];
+  const first = S.models.find((m) => m.tier === "needle-4") ?? S.models[0];
   if (first) loadModel(first.tier);
   else {
     S.status = "No models found. Run scripts/build-models.sh, then reload.";
@@ -568,7 +568,7 @@ function tabTry(): HTMLElement {
 // rendering: "use it in your code"
 // ---------------------------------------------------------------------------------------------
 function snippetText(lang: Lang): string {
-  const name = S.info?.name ?? S.models.find((m) => m.tier === S.tier)?.name ?? "needle-8";
+  const name = S.info?.name ?? S.models.find((m) => m.tier === S.tier)?.name ?? "needle-4";
   const trained = !!S.report && S.useTuned;
   return snippet(lang, {
     taskName: S.task!.name,
@@ -677,7 +677,7 @@ function trainPanel(): HTMLElement {
       "details",
       { class: "train-settings", open: trainSettingsOpen, ontoggle: (e: Event) => (trainSettingsOpen = (e.target as HTMLDetailsElement).open) },
       h("summary", {}, "Settings"),
-      h("div", { class: "settings" }, num("rows", "Rows to use", 16), num("epochs", "Epochs", 1), num("batchSize", "Batch size", 1), num("lr", "Learning rate", 0.0005), num("validation", "Held out", 0.05)),
+      h("div", { class: "settings" }, num("rows", "Rows to use", 16), num("steps", "Training steps", 10), num("batchSize", "Batch size", 1), num("lr", "Learning rate", 0.0005), num("validation", "Held out", 0.05)),
       h("p", { class: "muted small" }, `Uses an evenly spread ${n} of ${S.rows.length} rows; "held out" rows are kept back to score the model on examples it never saw. Smaller models (fewer layers) train faster; WebGPU is several times faster than CPU.`),
     ),
     trainWarning(),

@@ -1,9 +1,9 @@
 {
   "name": "hunch",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "license": "UNLICENSED",
-  "description": "Tiny models for typed decisions (Jev-compatible) and entity extraction. Runs in the browser, Bun and Node.",
+  "description": "Post-train Needle 3 on your tasks: typed answers (Jev-compatible), tool calls and embeddings, with LoRA training on WebGPU in the browser, Bun and Node.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

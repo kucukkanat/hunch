@@ -62,7 +62,7 @@ self.onmessage = async (ev: MessageEvent<Msg>) => {
         const t = performance.now();
         const model = await base.clone();
         const report = await model.trainInPlace(m.task, m.questions, m.examples, {
-          epochs: m.opts.epochs,
+          steps: m.opts.steps,
           lr: m.opts.lr,
           batchSize: m.opts.batchSize,
           validation: m.opts.validation,

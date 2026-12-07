@@ -127,7 +127,7 @@ fn main() -> hunch_core::Result<()> {
         {"state": "Great service", "answers": {"mood": "happy"}},
         {"state": "Refund me now", "answers": {"mood": "angry"}}
     ]))?;
-    let opts = TrainOptions { epochs: 2, validation: 0.0, ..Default::default() };
+    let opts = TrainOptions { epochs: Some(2), validation: 0.0, ..Default::default() };
     let report = hunch_core::train::train_task(&mut model, "mood", questions.as_object().unwrap(), &rows, &opts, |p| {
         println!("step {}/{} loss {:.3}", p.step, p.total, p.loss);
         true

@@ -3,7 +3,6 @@ node_modules/
 dist/
 .cache/
 *.hunch
-!assets/heads/*.heads
 packages/hunch/wasm/
 playground/public/models/
 playground/public/datasets/

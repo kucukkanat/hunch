@@ -23,8 +23,8 @@ Needle is trained so that subsets of its layers work on their own: depth 2 keeps
 
 | depth | parameters | bundle (cq4) | notes |
 |---|---|---|---|
-| 4 | 29M | 15 MB | fastest; fine after training on narrow tasks |
-| 8 | 52M | 27 MB | a good default |
+| 4 | 29M | 15 MB | the default: after training, as accurate as depth 8 on narrow tasks |
+| 8 | 52M | 27 MB | more headroom for harder tasks |
 | 20 | 121M | 63 MB | best zero-shot and tool calling |
 
 `hunch import --depth N` writes a bundle with only those layers. A model can also answer with fewer of its layers (`setDecode({ depth })`).

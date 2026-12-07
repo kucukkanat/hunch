@@ -20,7 +20,7 @@ hunch [--gpu] <command>
 | `generate --task task.json --count N --model M -o F` | invent and label rows with an LLM teacher |
 | `serve MODEL [--port 8787]` | [HTTP server](./http) |
 
-`train` options: `--name`, `--epochs 5`, `--lr 2e-3`, `--batch 8`, `--validation 0.2`, `--rank 16`, `--depth`, `--limit`, `--seed 42`, `--skip-baseline`. It prints the zero-shot and trained validation metrics and writes the bundle with the adapter.
+`train` options: `--name`, `--steps 300` (or `--epochs N`), `--lr 2e-3`, `--batch 8`, `--validation 0.2`, `--rank 16`, `--depth`, `--limit`, `--seed 42`, `--skip-baseline`. It prints the zero-shot and trained validation metrics and writes the bundle with the adapter.
 
 Teacher options (`distill`, `generate`): `--teacher openai|anthropic`, `--base-url` (default Ollama's `http://localhost:11434/v1`), `--model`, `--api-key` (or `HUNCH_TEACHER_API_KEY`), `--allow-network` (required for non-localhost URLs). `distill` also takes `--samples N` for soft labels; `generate` takes `--batch` (inputs per call).
 

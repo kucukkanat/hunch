@@ -60,6 +60,7 @@ const tuned = await hunch.train({
     onLabel: (done, total) => console.log(`labeled ${done}/${total}`),
   },
   validation: 0,
+  steps: 20, // a quick demo; the default is 300
 });
 
 const a = await Triage.ask(tuned, "I paid but the order still says payment pending");
@@ -178,6 +179,7 @@ const tuned = await hunch.train({
   unlabeled: ["Invoice is wrong", "Box arrived crushed", "Where is my refund?"],
   data: [{ state: "Where is my refund?", answers: { team: "payments" } }], // overrides the teacher for this state
   validation: 0,
+  steps: 20, // a quick demo; the default is 300
 });
 console.log(tuned.report.train_examples); // 3: the human label replaced the teacher's
 ```
@@ -194,7 +196,7 @@ printf '%s\n' '"My card was declined"' '"Parcel never arrived"' '{"subject":"Ref
 
 hunch distill --task task.json --unlabeled states.jsonl \
   --teacher openai --base-url http://localhost:11434/v1 --model qwen3:14b --samples 3 -o labeled.jsonl
-hunch train needle-4 --task task.json --data labeled.jsonl --validation 0 -o triage.hunch
+hunch train needle-4 --task task.json --data labeled.jsonl --validation 0 --steps 20 -o triage.hunch   # quick demo; default 300 steps
 ```
 
 You can also point a teacher at another `hunch serve`: its OpenAI and Anthropic routes accept exactly the schema teachers send (see [Hunch as a teacher](../reference/http#hunch-as-a-teacher)).
@@ -226,7 +228,7 @@ await log.correct(results[2].extra.id, { team: "shipping" });
 // 3. retrain on the corrections (corrections override model answers and teacher labels)
 const data = await log.dataset({ task: "triage" });
 console.log(data);
-const retrained = await hunch.train({ base: model, task: Triage, data, validation: 0 });
+const retrained = await hunch.train({ base: model, task: Triage, data, validation: 0, steps: 20 }); // quick demo; default 300
 await retrained.save("triage-v2.hunch");
 ```
 

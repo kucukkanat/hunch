@@ -63,7 +63,7 @@ console.log(r.answers.team, r.usage);
 
 `hunch.train({ base, task, data?, teacher?, unlabeled?, teacherOptions?, name?, ...options })` copies `base` (a model, path, name or bytes), labels `unlabeled` with `teacher` if given (human labels in `data` win), and trains a LoRA adapter. Returns the trained model with a `report`: `{ task, train_examples, validation_examples, skipped, metrics, zero_shot, epoch_loss, history, seconds }`.
 
-Options: `epochs` (5), `lr` (2e-3), `batchSize` (8), `validation` (0.2), `seed`, `rank` (16), `depth`, `skipBaseline`, `onProgress(p)` with `p = { step, total, epoch, epochs, loss }` (return `false` to stop). See [training](../guide/training).
+Options: `steps` (300 optimizer steps), `epochs` (default: enough passes for `steps`), `lr` (2e-3), `batchSize` (8), `validation` (0.2), `seed`, `rank` (16), `depth`, `skipBaseline`, `onProgress(p)` with `p = { step, total, epoch, epochs, loss }` (return `false` to stop). See [training](../guide/training).
 
 ## Teachers
 
@@ -95,7 +95,7 @@ console.log(await log.records());                   // every logged call, with c
 console.log(await log.dataset());                   // corrected calls only, corrections as labels
 console.log(await log.dataset({ include: "all" })); // plus uncorrected calls, labeled with the model's answers
 
-const retrained = await hunch.train({ base: model, task: Triage, data: await log.dataset(), validation: 0 });
+const retrained = await hunch.train({ base: model, task: Triage, data: await log.dataset(), validation: 0, steps: 20 }); // quick demo; default 300
 console.log(Object.keys(retrained.info.tasks));     // [ "triage" ]
 ```
 

@@ -22,7 +22,7 @@ fn main() -> hunch_core::Result<()> {
         hunch_core::serde_json::to_string(&res.answers["team"])?
     );
 
-    // Same questions, many states: one encoder pass per batch.
+    // Same questions, many states: answered as one batch.
     let states = vec![
         json!("Charged twice"),
         json!("Parcel arrived crushed"),
