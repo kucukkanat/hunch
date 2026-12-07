@@ -59,7 +59,7 @@ const S = {
   ds: "",
   task: undefined as Task | undefined,
   rows: [] as Example[],
-  tab: "try" as "try" | "train" | "data",
+  tab: "try" as "try" | "data",
   input: "",
   expected: undefined as Record<string, unknown> | undefined,
   response: undefined as DecisionResponse | undefined,
@@ -597,10 +597,10 @@ function snippetPane(): HTMLElement {
     ts: [
       "Install with ",
       h("code", {}, "npm install https://kucukkanat.com/hunch/hunch.tgz"),
-      trained ? ". It loads the model you trained here: use Download .hunch on the Train tab." : ". In the browser, pass the model bytes to hunch.load instead of a name.",
+      trained ? ". It loads the model you trained here: use Download .hunch on the Data & training tab." : ". In the browser, pass the model bytes to hunch.load instead of a name.",
     ],
-    http: ["Needs the ", h("a", { href: "../guide/install" }, "hunch CLI"), trained ? ", serving the .hunch you downloaded from the Train tab." : ". The server binds to 127.0.0.1 and has no authentication."],
-    cli: ["Needs the ", h("a", { href: "../guide/install" }, "hunch CLI"), trained ? ", deciding with the .hunch you downloaded from the Train tab." : "."],
+    http: ["Needs the ", h("a", { href: "../guide/install" }, "hunch CLI"), trained ? ", serving the .hunch you downloaded from the Data & training tab." : ". The server binds to 127.0.0.1 and has no authentication."],
+    cli: ["Needs the ", h("a", { href: "../guide/install" }, "hunch CLI"), trained ? ", deciding with the .hunch you downloaded from the Data & training tab." : "."],
   };
   const code = h("pre", { id: "snippet-code", class: "snippet" });
   const pane = h(
@@ -622,7 +622,7 @@ function snippetPane(): HTMLElement {
 }
 
 function num(key: keyof typeof S.opts, label: string, step: number) {
-  return h("label", {}, label, h("input", { type: "number", step, min: 0, value: S.opts[key], onchange: (e: Event) => (S.opts[key] = Number((e.target as HTMLInputElement).value)) }));
+  return h("label", {}, label, h("input", { type: "number", step, min: 0, value: S.opts[key], onchange: (e: Event) => { S.opts[key] = Number((e.target as HTMLInputElement).value); if (key === "rows") render(); } }));
 }
 
 /** Labels that training would silently ignore, with a way to go fix them. */
@@ -636,23 +636,34 @@ function trainWarning(): HTMLElement | null {
     { class: "train-warn" },
     h("b", {}, `${lost} ${lost === 1 ? "label" : "labels"} will be ignored`),
     ` because ${mm.filter((m) => m.lost).length === 1 ? "a row doesn't" : "rows don't"} match the questions. Training still runs on the rest. `,
-    h("button", { type: "button", class: "linkish", onclick: () => { S.tab = "data"; resetDataView(); render(); window.scrollTo({ top: 0 }); } }, "Review in Training data"),
+    h("button", { type: "button", class: "linkish", onclick: () => document.querySelector(".mm")?.scrollIntoView({ behavior: "smooth", block: "start" }) }, "Review the mismatches"),
   );
 }
 
-function tabTrain(): HTMLElement {
+let trainSettingsOpen = false;
+/** Training lives next to the data it trains on: a strip at the bottom of "Is it ready to train?". */
+function trainPanel(): HTMLElement {
+  const n = Math.min(S.rows.length, S.opts.rows || S.rows.length);
   return h(
     "div",
-    {},
+    { class: "train-box" },
     h(
       "div",
-      { class: "pane" },
-      h("h3", {}, `Train heads on ${Math.min(S.rows.length, S.opts.rows || S.rows.length)} of ${S.rows.length} labeled examples`),
-      h("p", { class: "muted", style: { marginTop: "-6px" } }, "The encoder stays frozen and runs once per example; small heads train on top. Everything runs in this tab on one CPU thread, nothing is uploaded. Larger tiers and more rows take longer: nano trains 300 rows in about half a minute."),
-      h("div", { class: "settings" }, num("rows", "Rows to use", 50), num("epochs", "Epochs", 1), num("spanEpochs", "Span epochs", 1), num("lr", "Learning rate", 0.001), num("validation", "Held out", 0.05), h("button", { class: "btn", disabled: !S.info || S.training, onclick: train }, S.training ? "Training…" : "Train"), S.report && h("button", { class: "btn ghost", onclick: download }, "Download .hunch")),
-      trainWarning(),
-      h("div", { id: "curves", class: "curves" }),
+      { class: "train-head" },
+      h("button", { class: "btn", disabled: !S.info || S.training || !S.rows.length, onclick: train, title: S.info ? "" : "Load a model first" }, S.training ? "Training…" : `Train on ${n} ${n === 1 ? "row" : "rows"}`),
+      S.report && !S.training && h("button", { class: "btn ghost", onclick: download }, "Download .hunch"),
+      S.report && !S.training && h("button", { class: "btn ghost", onclick: () => { S.tab = "try"; S.useTuned = true; render(); window.scrollTo({ top: 0 }); ask(); } }, "Try the trained model →"),
+      h("span", { class: "muted small train-note" }, S.info ? `${S.info.name} · the encoder stays frozen; small heads train on top, in this tab, nothing is uploaded.` : "Load a model (top bar) to train."),
     ),
+    h(
+      "details",
+      { class: "train-settings", open: trainSettingsOpen, ontoggle: (e: Event) => (trainSettingsOpen = (e.target as HTMLDetailsElement).open) },
+      h("summary", {}, "Settings"),
+      h("div", { class: "settings" }, num("rows", "Rows to use", 50), num("epochs", "Epochs", 1), num("spanEpochs", "Span epochs", 1), num("lr", "Learning rate", 0.001), num("validation", "Held out", 0.05)),
+      h("p", { class: "muted small" }, `Uses an evenly spread ${n} of ${S.rows.length} rows; "held out" rows are kept back to score the model on examples it never saw. Nano trains 300 rows in about half a minute.`),
+    ),
+    trainWarning(),
+    h("div", { id: "curves", class: "curves" }),
     S.report ? renderReport(S.report) : null,
   );
 }
@@ -771,6 +782,7 @@ function tabData(): HTMLElement {
     canSuggest: () => !!S.info,
     suggest: async (state) => (await call({ type: "ask", questions: S.task!.questions, state, useTuned: S.useTuned })).res,
     jsonView: jsonDataView,
+    trainPanel,
     restored: S.restored,
     reset: () => selectDataset(S.ds, true),
   });
@@ -851,15 +863,15 @@ function renderPage() {
             "div",
             {},
             h("div", { class: "head" }, h("h1", {}, t.title), h("p", {}, t.description)),
-            h("div", { class: "tabs", role: "tablist" }, (["try", "train", "data"] as const).map((k) => h("button", { role: "tab", "aria-selected": S.tab === k, onclick: () => { S.tab = k; render(); } }, { try: "Try it", train: "Train", data: "Training data" }[k]))),
+            h("div", { class: "tabs", role: "tablist" }, (["try", "data"] as const).map((k) => h("button", { role: "tab", "aria-selected": S.tab === k, onclick: () => { S.tab = k; render(); } }, { try: "Try it", data: "Data & training" }[k]))),
             S.error && h("div", { class: "error", style: { marginBottom: "12px" } }, S.error),
-            S.tab === "try" ? tabTry() : S.tab === "train" ? tabTrain() : tabData(),
+            S.tab === "try" ? tabTry() : tabData(),
           ),
       ),
     ),
   );
   renderStatus();
-  if (S.tab === "train") renderCurves();
+  if (S.tab === "data") renderCurves();
 }
 
 boot();

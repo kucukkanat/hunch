@@ -26,6 +26,8 @@ export interface DataCtx {
   canSuggest(): boolean;
   suggest(state: unknown): Promise<DecisionResponse>;
   jsonView(): HTMLElement;
+  /** Train button, settings, progress and results, shown under the readiness cards. */
+  trainPanel(): HTMLElement;
   restored: boolean;
   reset(): void;
 }
@@ -525,6 +527,7 @@ export function dataTab(ctx: DataCtx): HTMLElement {
         h("button", { type: "button", class: "btn ghost sm", onclick: () => questionDialog() }, "+ Question"),
       ),
       cards.length ? h("div", { class: "rd-grid" }, cards) : h("p", { class: "muted" }, "No questions yet. Add one, or import labeled rows and let the questions be inferred."),
+      ctx.trainPanel(),
     );
   }
 
