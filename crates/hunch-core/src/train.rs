@@ -99,9 +99,28 @@ fn parse_questions(questions: &Map<String, Value>) -> Result<Vec<Question>> {
     questions.iter().map(|(k, v)| Question::parse(k, v)).collect()
 }
 
+/// Blocking [`train_task_async`] (native only).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn train_task(
+    model: &mut Model,
+    name: &str,
+    questions: &Map<String, Value>,
+    data: &[Example],
+    opts: &TrainOptions,
+    progress: impl FnMut(&Progress) -> bool,
+) -> Result<TrainReport> {
+    pollster::block_on(train_task_async(model, name, questions, data, opts, progress))
+}
+
+/// Blocking [`evaluate_async`] (native only).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn evaluate(model: &Model, questions: &Map<String, Value>, rows: &[Example]) -> Result<Map<String, Value>> {
+    pollster::block_on(evaluate_async(model, questions, rows))
+}
+
 /// Train a LoRA adapter for `questions` on `data` and install it in `model` as task `name`
 /// (replacing any previous task: one adapter per bundle).
-pub fn train_task(
+pub async fn train_task_async(
     model: &mut Model,
     name: &str,
     questions: &Map<String, Value>,
@@ -137,7 +156,7 @@ pub fn train_task(
     let depth = opts.depth.unwrap_or(model.depth()).clamp(2, model.layers());
     let saved_depth = model.decode.depth;
     model.decode.depth = Some(depth);
-    let zero_shot = if opts.skip_baseline || val_rows.is_empty() { Map::new() } else { evaluate(model, questions, &val_rows)? };
+    let zero_shot = if opts.skip_baseline || val_rows.is_empty() { Map::new() } else { evaluate_async(model, questions, &val_rows).await? };
 
     let nopts = nt::TrainOptions {
         epochs: opts.epochs,
@@ -154,16 +173,17 @@ pub fn train_task(
     let mut history = Vec::new();
     let per_epoch = train_seqs.len().div_ceil(nopts.batch).max(1);
     let needle = &mut model.engine_mut().model;
-    let report = nt::train(needle, &train_seqs, &[], &nopts, |p| {
+    let report = nt::train_async(needle, &train_seqs, &[], &nopts, |p| {
         let pr = Progress { step: p.step, total: p.total, epoch: p.step.saturating_sub(1) / per_epoch, epochs: nopts.epochs, loss: p.loss };
         let go = progress(&pr);
         history.push(pr);
         go
-    });
+    })
+    .await;
     let adapter = needle.adapter.as_ref().map(|a| (a.rank, a.alpha, a.export())).expect("trained adapter");
     needle.merge_adapter();
 
-    let metrics = if val_rows.is_empty() { Map::new() } else { evaluate(model, questions, &val_rows)? };
+    let metrics = if val_rows.is_empty() { Map::new() } else { evaluate_async(model, questions, &val_rows).await? };
     model.decode.depth = saved_depth.or(Some(depth)).filter(|d| *d != model.layers());
     let out = TrainReport {
         task: name.to_string(),
@@ -185,11 +205,11 @@ pub fn train_task(
 }
 
 /// Validation metrics per question: accuracy/F1/ECE for closed questions, exact-match span F1.
-pub fn evaluate(model: &Model, questions: &Map<String, Value>, rows: &[Example]) -> Result<Map<String, Value>> {
+pub async fn evaluate_async(model: &Model, questions: &Map<String, Value>, rows: &[Example]) -> Result<Map<String, Value>> {
     let qs = parse_questions(questions)?;
     let req = crate::api::DecisionRequest { questions: questions.clone(), ..Default::default() };
     let states: Vec<Value> = rows.iter().map(|r| r.state.clone()).collect();
-    let res = model.decide_batch(&states, &req)?;
+    let res = model.decide_batch_async(&states, &req).await?;
     let mut out = Map::new();
     for q in &qs {
         match &q.kind {
@@ -275,13 +295,8 @@ fn web_time() -> f64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
 }
 
+/// No clock in the core crate on wasm32: the caller times training (`seconds` is 0).
 #[cfg(target_arch = "wasm32")]
 fn web_time() -> f64 {
-    js_sys_now() / 1000.0
-}
-
-#[cfg(target_arch = "wasm32")]
-fn js_sys_now() -> f64 {
-    // Date.now() through a tiny shim to avoid a js-sys dependency in the core crate.
     0.0
 }

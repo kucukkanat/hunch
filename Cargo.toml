@@ -6,8 +6,6 @@ members = ["crates/hunch-core", "crates/hunch-cli", "crates/hunch-wasm", "crates
 version = "0.1.0"
 edition = "2021"
 license = "UNLICENSED"
-publish = false
-repository = "https://github.com/kucukkanat/hunch"
 
 [workspace.dependencies]
 burn = { version = "0.22", default-features = false, features = ["std", "flex", "autodiff", "optim"] }
@@ -27,3 +25,5 @@ inherits = "release"
 opt-level = "s"
 lto = true
 codegen-units = 1
+strip = true
+panic = "abort"

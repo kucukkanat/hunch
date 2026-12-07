@@ -355,12 +355,17 @@ impl Needle {
 
     /// Text embedding: the probe pool over the embedding row and every block's lane-mean hidden
     /// state, for `[BOS] + text` ids, L2-normalised. `3072` floats (`queries * d_model`).
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn embed(&self, ids: &[u32], depth: usize) -> Option<Vec<f32>> {
+        pollster::block_on(self.embed_async(ids, depth))
+    }
+
+    pub async fn embed_async(&self, ids: &[u32], depth: usize) -> Option<Vec<f32>> {
         let head = self.probe.as_ref()?;
         let tr = self.trace(ids, depth);
         let layers = ladder_layers(self.config.num_layers, depth);
         let v = self.probe_pool(head, &tr, &layers, None);
-        let v = v.into_data().convert::<f32>().try_to_vec::<f32>().unwrap();
+        let v = v.into_data_async().await.ok()?.convert::<f32>().try_to_vec::<f32>().unwrap();
         let n = v.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-12);
         Some(v.into_iter().map(|x| x / n).collect())
     }

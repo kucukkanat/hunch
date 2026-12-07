@@ -1,7 +1,7 @@
 /** Loads the WASM core once, in browsers, Bun and Node. */
-import init, { initSync, WasmModel, questionsToSchema, schemaToQuestions, aggregateSamples, readHeader } from "../wasm/hunch.js";
+import init, { initSync, WasmModel, questionsToSchema, schemaToQuestions, aggregateSamples, readHeader, hasWebGpu } from "../wasm/hunch.js";
 
-export { WasmModel, questionsToSchema, schemaToQuestions, aggregateSamples, readHeader };
+export { WasmModel, questionsToSchema, schemaToQuestions, aggregateSamples, readHeader, hasWebGpu };
 
 let ready: Promise<void> | undefined;
 

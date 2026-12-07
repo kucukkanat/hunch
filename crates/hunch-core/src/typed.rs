@@ -1,7 +1,9 @@
 //! Typed tasks for Rust. Use with `#[derive(hunch_core::Task)]` / `#[derive(hunch_core::Choice)]`
 //! (enable the `derive` feature).
 
-use crate::api::{DecisionRequest, Span, Warning};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::api::DecisionRequest;
+use crate::api::{Span, Warning};
 use crate::error::{HunchError, Result};
 use crate::model::Model;
 use serde_json::{Map, Value};
@@ -131,6 +133,7 @@ pub struct Answers<T> {
 
 impl Model {
     /// Ask a typed task.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn ask<T: TypedTask>(&self, state: &Value) -> Result<Answers<T>> {
         let req = DecisionRequest {
             state: state.clone(),

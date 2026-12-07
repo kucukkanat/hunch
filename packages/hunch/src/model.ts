@@ -1,4 +1,4 @@
-import { init_, WasmModel } from "./runtime.js";
+import { init_, WasmModel, hasWebGpu } from "./runtime.js";
 import {
   toHunchError,
   type DecisionRequest,
@@ -9,29 +9,69 @@ import {
   type ModelInfo,
   type Progress,
   type Questions,
+  type Tool,
+  type ToolResponse,
   type TrainReport,
 } from "./types.js";
 
 export interface TrainOptions {
-  /** `head` (default): train question heads on the frozen encoder. */
-  method?: "head";
+  /** `lora` (default and only): train a LoRA adapter on Needle's attention projections. */
+  method?: "lora";
+  /** Passes over the data (default 4). */
   epochs?: number;
+  /** Peak learning rate (default 1e-3), with warmup and cosine decay. */
   lr?: number;
+  /** Examples per optimizer step (default 8). */
   batchSize?: number;
   /** Held-out fraction for validation metrics (default 0.2). */
   validation?: number;
   seed?: number;
-  /** Epochs for span heads (default 12). */
-  spanEpochs?: number;
-  onProgress?: (p: Progress) => void;
+  /** LoRA rank (default 16; alpha is twice the rank). */
+  rank?: number;
+  /** Train (and then answer) at this subnetwork depth (default: the model's). */
+  depth?: number;
+  /** Skip the zero-shot baseline evaluation before training. */
+  skipBaseline?: boolean;
+  /** Called after every optimizer step; return `false` to stop early. */
+  onProgress?: (p: Progress) => void | boolean;
 }
 
-/** A loaded model. Methods are async so heavier backends can slot in later. */
+export interface DecodeOptions {
+  /** Subnetwork depth (2 to the bundle's layers). Fewer layers: faster, less accurate. */
+  depth?: number;
+  /** Let the model write its reasoning line before typed answers. */
+  think?: boolean;
+}
+
+export interface CallOptions {
+  system?: string;
+  /** Reason first (default true; the model is trained to, and refuses better). */
+  think?: boolean;
+  /** At most this many calls (default 4). */
+  maxCalls?: number;
+  /** Require at least one call (no refusal). */
+  requireCall?: boolean;
+}
+
+export interface LoadOptions {
+  /** Run on WebGPU when available (default true in the browser, false in Bun/Node). */
+  gpu?: boolean;
+}
+
+async function run<T>(p: Promise<string>): Promise<T> {
+  try {
+    return JSON.parse(await p);
+  } catch (e) {
+    throw toHunchError(e);
+  }
+}
+
+/** A loaded model: Needle 3, optionally with a trained adapter. */
 export class Model {
   /** @internal */
   constructor(private inner: WasmModel) {}
 
-  /** Metadata: tier, source encoder, trained tasks and their metrics. */
+  /** Metadata: layers, depth, trained task and its metrics, device. */
   get info(): ModelInfo {
     return JSON.parse(this.inner.info());
   }
@@ -40,60 +80,69 @@ export class Model {
     return this.info.name;
   }
 
+  /** True when running on WebGPU. */
+  get gpu(): boolean {
+    return this.inner.gpu;
+  }
+
+  /** Change decoding depth or reasoning. */
+  setDecode(opts: DecodeOptions): void {
+    try {
+      this.inner.setDecode(JSON.stringify({ depth: opts.depth ?? null, think: !!opts.think }));
+    } catch (e) {
+      throw toHunchError(e);
+    }
+  }
+
   /** Raw Jev-compatible call (untyped escape hatch). */
   async decide(req: DecisionRequest): Promise<DecisionResponse> {
-    try {
-      return JSON.parse(this.inner.decide(JSON.stringify(req)));
-    } catch (e) {
-      throw toHunchError(e);
-    }
+    return run(this.inner.decide(JSON.stringify(req)));
   }
 
-  /** Same questions over many states, in one encoder pass per batch. */
+  /** Same questions over many states. */
   async decideBatch(states: JsonValue[], req: Omit<DecisionRequest, "state">): Promise<DecisionResponse[]> {
-    try {
-      return JSON.parse(this.inner.decideBatch(JSON.stringify(states), JSON.stringify({ ...req, state: null })));
-    } catch (e) {
-      throw toHunchError(e);
-    }
+    return run(this.inner.decideBatch(JSON.stringify(states), JSON.stringify({ ...req, state: null })));
   }
 
-  /** Metrics per question on labeled examples (trained heads, or zero-shot). */
-  async evaluate(questions: Questions, examples: Example[], opts: { zeroShot?: boolean } = {}): Promise<Record<string, Metrics>> {
-    try {
-      return JSON.parse(this.inner.evaluate(JSON.stringify(questions), JSON.stringify(examples), !!opts.zeroShot));
-    } catch (e) {
-      throw toHunchError(e);
-    }
+  /** Tool calling: zero or more calls that fit the tools' JSON schemas. */
+  async call(query: string, tools: Tool[], opts: CallOptions = {}): Promise<ToolResponse> {
+    const req = { query, tools, system: opts.system, think: opts.think, max_calls: opts.maxCalls, require_call: !!opts.requireCall };
+    return run(this.inner.callTools(JSON.stringify(req)));
+  }
+
+  /** Text embeddings (3072 floats, L2-normalised). */
+  async embed(texts: string[]): Promise<number[][]> {
+    return run(this.inner.embed(JSON.stringify(texts)));
+  }
+
+  /** Metrics per question on labeled examples, with the model as it is now. */
+  async evaluate(questions: Questions, examples: Example[]): Promise<Record<string, Metrics>> {
+    return run(this.inner.evaluate(JSON.stringify(questions), JSON.stringify(examples)));
   }
 
   /**
-   * Train a task in place. Prefer `hunch.train()`, which copies the base model first.
+   * Train a task in place (replaces any previously trained task: one adapter per model).
+   * Prefer `hunch.train()`, which copies the base model first.
    * @internal
    */
   async trainInPlace(task: string, questions: Questions, examples: Example[], opts: TrainOptions = {}): Promise<TrainReport> {
     const o = {
-      method: opts.method ?? "head",
-      epochs: opts.epochs ?? 30,
-      lr: opts.lr ?? 5e-3,
-      batch_size: opts.batchSize ?? 32,
+      method: opts.method ?? "lora",
+      epochs: opts.epochs ?? 4,
+      lr: opts.lr ?? 1e-3,
+      batch_size: opts.batchSize ?? 8,
       validation: opts.validation ?? 0.2,
       seed: opts.seed ?? 42,
-      span_epochs: opts.spanEpochs ?? 12,
+      rank: opts.rank ?? 16,
+      alpha: 2 * (opts.rank ?? 16),
+      depth: opts.depth ?? null,
+      skip_baseline: !!opts.skipBaseline,
     };
-    const cb = (s: string) => opts.onProgress?.(JSON.parse(s));
-    try {
-      return JSON.parse(this.inner.train(task, JSON.stringify(questions), JSON.stringify(examples), JSON.stringify(o), cb));
-    } catch (e) {
-      throw toHunchError(e);
-    }
+    const cb = (s: string) => opts.onProgress?.(JSON.parse(s)) !== false;
+    return run(this.inner.train(task, JSON.stringify(questions), JSON.stringify(examples), JSON.stringify(o), cb));
   }
 
-  removeTask(name: string): boolean {
-    return this.inner.removeTask(name);
-  }
-
-  /** Serialize to `.hunch` bytes (base weights + trained tasks). */
+  /** Serialize to `.hunch` bytes (base weights unchanged, plus the trained task and adapter). */
   toBytes(): Uint8Array {
     try {
       return this.inner.toBytes();
@@ -110,7 +159,7 @@ export class Model {
 
   /** An independent copy (training one does not touch the other). */
   async clone(): Promise<Model> {
-    return load(this.toBytes());
+    return load(this.toBytes(), { gpu: this.gpu });
   }
 }
 
@@ -121,15 +170,16 @@ function cacheDir(): string {
   return env.HUNCH_HOME ?? `${env.HOME ?? env.USERPROFILE ?? "."}/.cache/hunch`;
 }
 
+const isServer = typeof process !== "undefined" && !!process.versions?.node;
+
 /**
  * Load a model from bytes, a file path, or a model name (Bun/Node: resolved to
  * `$HUNCH_HOME/<name>.hunch`, default `~/.cache/hunch`). Never touches the network.
  */
-export async function load(source: ModelSource): Promise<Model> {
+export async function load(source: ModelSource, opts: LoadOptions = {}): Promise<Model> {
   await init_();
   let bytes: Uint8Array;
   if (typeof source === "string") {
-    const isServer = typeof process !== "undefined" && !!process.versions?.node;
     if (!isServer) {
       throw toHunchError(new Error("[INVALID_REQUEST] in the browser, pass the model bytes: hunch.load(new Uint8Array(await (await fetch(url)).arrayBuffer()))"));
     }
@@ -140,14 +190,15 @@ export async function load(source: ModelSource): Promise<Model> {
     try {
       await access(path);
     } catch {
-      throw toHunchError(new Error(`[IO_ERROR] model not found at ${path}${looksLikeName ? " (download it once, Hunch never fetches models itself)" : ""}`));
+      throw toHunchError(new Error(`[IO_ERROR] model not found at ${path}${looksLikeName ? " (build one with `hunch import`; Hunch never fetches models itself)" : ""}`));
     }
     bytes = new Uint8Array(await readFile(path));
   } else {
     bytes = source instanceof Uint8Array ? source : new Uint8Array(source);
   }
+  const gpu = opts.gpu ?? (!isServer && hasWebGpu());
   try {
-    return new Model(new WasmModel(bytes));
+    return new Model(await WasmModel.load(bytes, gpu));
   } catch (e) {
     throw toHunchError(e);
   }

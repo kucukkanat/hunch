@@ -183,12 +183,22 @@ impl Model {
     }
 
     /// Answer a Jev-compatible decision request.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn decide(&self, req: &DecisionRequest) -> Result<DecisionResponse> {
         Ok(self.decide_batch(std::slice::from_ref(&req.state), req)?.remove(0))
     }
 
     /// Answer the same questions for several states.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn decide_batch(&self, states: &[Value], req: &DecisionRequest) -> Result<Vec<DecisionResponse>> {
+        pollster::block_on(self.decide_batch_async(states, req))
+    }
+
+    pub async fn decide_async(&self, req: &DecisionRequest) -> Result<DecisionResponse> {
+        Ok(self.decide_batch_async(std::slice::from_ref(&req.state), req).await?.remove(0))
+    }
+
+    pub async fn decide_batch_async(&self, states: &[Value], req: &DecisionRequest) -> Result<Vec<DecisionResponse>> {
         if req.assets.as_ref().is_some_and(|a| a.as_object().is_some_and(|o| !o.is_empty()) || a.as_array().is_some_and(|o| !o.is_empty())) {
             return Err(HunchError::NotImplemented("image assets; Hunch is text-only".into()));
         }
@@ -219,34 +229,38 @@ impl Model {
         }
         let tool = task::tool(&questions);
         let opts = GenOptions { depth: self.depth(), think: self.decode.think, ..Default::default() };
-        states
-            .iter()
-            .map(|state| {
-                let rendered = task::render(state);
-                let prompt = encode_prompt(&self.engine.tok, None, std::slice::from_ref(&tool), &rendered.text);
-                let ty = task::grammar(&questions, &rendered.text);
-                let c = self.engine.complete(&prompt, &ty, &opts).map_err(gen_err)?;
-                Ok(DecisionResponse {
-                    id: self.next_id("dec"),
-                    model: req.model.clone().unwrap_or_else(|| self.name.clone()),
-                    provider: "hunch".into(),
-                    answers: task::answers(&questions, &c, &rendered),
-                    usage: Usage { input_tokens: prompt.len(), output_tokens: c.tokens, cost: 0.0 },
-                    warnings: warnings.clone(),
-                })
-            })
-            .collect()
+        let mut out = Vec::with_capacity(states.len());
+        for state in states {
+            let rendered = task::render(state);
+            let prompt = encode_prompt(&self.engine.tok, None, std::slice::from_ref(&tool), &rendered.text);
+            let ty = task::grammar(&questions, &rendered.text);
+            let c = self.engine.complete_async(&prompt, &ty, &opts).await.map_err(gen_err)?;
+            out.push(DecisionResponse {
+                id: self.next_id("dec"),
+                model: req.model.clone().unwrap_or_else(|| self.name.clone()),
+                provider: "hunch".into(),
+                answers: task::answers(&questions, &c, &rendered),
+                usage: Usage { input_tokens: prompt.len(), output_tokens: c.tokens, cost: 0.0 },
+                warnings: warnings.clone(),
+            });
+        }
+        Ok(out)
     }
 
     /// Call tools: the model picks zero or more calls, constrained to the tools' schemas.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn call_tools(&self, req: &ToolRequest) -> Result<ToolResponse> {
+        pollster::block_on(self.call_tools_async(req))
+    }
+
+    pub async fn call_tools_async(&self, req: &ToolRequest) -> Result<ToolResponse> {
         if req.tools.is_empty() {
             return Err(HunchError::invalid("`tools` must not be empty"));
         }
         let prompt = encode_prompt(&self.engine.tok, req.system.as_deref(), &req.tools, &req.query);
         let ty = Ty::calls(&req.tools, req.require_call as usize, req.max_calls.unwrap_or(4).max(1));
         let opts = GenOptions { depth: self.depth(), think: req.think.unwrap_or(true), ..Default::default() };
-        let c = self.engine.complete(&prompt, &ty, &opts).map_err(gen_err)?;
+        let c = self.engine.complete_async(&prompt, &ty, &opts).await.map_err(gen_err)?;
         let choices = c
             .decisions
             .iter()
@@ -271,15 +285,20 @@ impl Model {
     }
 
     /// Text embeddings (3072 floats, L2-normalised).
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn embed_texts(&self, texts: &[String]) -> Result<Vec<Vec<f32>>> {
-        texts
-            .iter()
-            .map(|t| {
-                let mut ids = vec![BOS_ID];
-                ids.extend(self.engine.tok.encode(t));
-                self.engine.model.embed(&ids, self.depth()).ok_or_else(|| HunchError::NotImplemented("this bundle has no probe head".into()))
-            })
-            .collect()
+        pollster::block_on(self.embed_texts_async(texts))
+    }
+
+    pub async fn embed_texts_async(&self, texts: &[String]) -> Result<Vec<Vec<f32>>> {
+        let mut out = Vec::with_capacity(texts.len());
+        for t in texts {
+            let mut ids = vec![BOS_ID];
+            ids.extend(self.engine.tok.encode(t));
+            let v = self.engine.model.embed_async(&ids, self.depth()).await;
+            out.push(v.ok_or_else(|| HunchError::NotImplemented("this bundle has no probe head".into()))?);
+        }
+        Ok(out)
     }
 
     /// Install a trained adapter (already merged into the weights by the trainer) and its task.

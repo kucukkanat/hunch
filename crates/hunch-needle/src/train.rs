@@ -95,8 +95,8 @@ fn truncate(ex: &Example, max_len: usize) -> (&[u32], &[u32]) {
     (&ex.prompt[ex.prompt.len() - keep..], &ex.target)
 }
 
-fn scalar(t: Tensor<1>) -> f32 {
-    t.inner().into_data().convert::<f32>().try_to_vec::<f32>().unwrap()[0]
+async fn scalar(t: Tensor<1>) -> f32 {
+    t.inner().into_data_async().await.expect("read scalar").convert::<f32>().try_to_vec::<f32>().unwrap()[0]
 }
 
 /// Learning rate at `step` (0-based) of `total`: linear warmup then cosine decay to 0.
@@ -110,17 +110,26 @@ pub fn schedule(step: usize, total: usize, peak: f32) -> f32 {
 }
 
 /// Mean validation loss with the current adapter.
-pub fn evaluate(model: &Needle, data: &[Example], depth: usize, max_len: usize) -> f32 {
+pub async fn evaluate(model: &Needle, data: &[Example], depth: usize, max_len: usize) -> f32 {
     if data.is_empty() {
         return f32::NAN;
     }
-    let sum: f32 = data.iter().map(|ex| scalar(example_loss(model, ex, depth, max_len).inner())).sum();
+    let mut sum = 0.0;
+    for ex in data {
+        sum += scalar(example_loss(model, ex, depth, max_len).inner()).await;
+    }
     sum / data.len() as f32
+}
+
+/// Blocking [`train_async`] (native only).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn train(model: &mut Needle, data: &[Example], val: &[Example], opts: &TrainOptions, progress: impl FnMut(&Progress) -> bool) -> TrainReport {
+    pollster::block_on(train_async(model, data, val, opts, progress))
 }
 
 /// Train a fresh adapter on `data`. The adapter is left attached to `model` (not merged).
 /// `progress` is called after every step; returning false stops training early.
-pub fn train(model: &mut Needle, data: &[Example], val: &[Example], opts: &TrainOptions, mut progress: impl FnMut(&Progress) -> bool) -> TrainReport {
+pub async fn train_async(model: &mut Needle, data: &[Example], val: &[Example], opts: &TrainOptions, mut progress: impl FnMut(&Progress) -> bool) -> TrainReport {
     let dev = model.device().clone();
     let layers = ladder_layers(model.config.num_layers, opts.depth);
     let mut adapter = Adapter::init(&layers, model.config.d_model, model.lora_outs(), opts.rank, opts.alpha, opts.seed, &dev);
@@ -154,14 +163,16 @@ pub fn train(model: &mut Needle, data: &[Example], val: &[Example], opts: &Train
                 });
             }
             let loss = loss.unwrap().div_scalar(chunk.len() as f32);
-            let loss_value = scalar(loss.clone());
+            let loss_value = scalar(loss.clone()).await;
             let grads = loss.backward();
 
             let gs: Vec<Tensor<2>> = params
                 .iter()
                 .map(|p| p.grad(&grads).unwrap_or_else(|| p.clone().inner().zeros_like()))
                 .collect();
-            let norm = gs.iter().map(|g| scalar(g.clone().powi_scalar(2).sum())).sum::<f32>().sqrt();
+            // One readback for the global norm.
+            let squares: Vec<Tensor<1>> = gs.iter().map(|g| g.clone().powi_scalar(2).sum()).collect();
+            let norm = scalar(Tensor::cat(squares, 0).sum()).await.sqrt();
             let clip = if norm > opts.clip { opts.clip / norm } else { 1.0 };
             let lr = schedule(step, total, opts.lr);
             let t = (step + 1) as i32;
@@ -185,7 +196,7 @@ pub fn train(model: &mut Needle, data: &[Example], val: &[Example], opts: &Train
         }
         report.epoch_loss.push(epoch_sum / data.len().max(1) as f32);
         if !val.is_empty() {
-            report.val_loss.push(evaluate(model, val, opts.depth, opts.max_len));
+            report.val_loss.push(evaluate(model, val, opts.depth, opts.max_len).await);
         }
     }
     report.steps = step;

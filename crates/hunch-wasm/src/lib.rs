@@ -1,104 +1,175 @@
 //! WebAssembly bindings. JSON strings cross the boundary; the TypeScript SDK adds types.
+//!
+//! Everything that runs the model returns a Promise: on WebGPU, reading results back from the
+//! GPU is asynchronous in the browser.
 
+use burn::prelude::Device;
 use hunch_core::schema;
-use hunch_core::train::{evaluate, train_task, Progress};
-use hunch_core::{DecisionRequest, Example, HunchError, Model, TrainOptions};
+use hunch_core::train::{evaluate_async, train_task_async, Progress};
+use hunch_core::{DecisionRequest, DecodeOptions, Example, HunchError, Model, ToolRequest, TrainOptions};
+use js_sys::Promise;
 use serde_json::{Map, Value};
+use std::cell::RefCell;
+use std::rc::Rc;
 use wasm_bindgen::prelude::*;
+use wasm_bindgen_futures::future_to_promise;
 
 fn js_err(e: HunchError) -> JsError {
     JsError::new(&format!("[{}] {}", e.code(), e))
+}
+
+fn to_js(e: JsError) -> JsValue {
+    e.into()
 }
 
 fn parse<T: serde::de::DeserializeOwned>(s: &str, what: &str) -> Result<T, JsError> {
     serde_json::from_str(s).map_err(|e| JsError::new(&format!("[INVALID_JSON] {what}: {e}")))
 }
 
+fn busy() -> JsError {
+    JsError::new("[BUSY] the model is training; wait for train() to finish")
+}
+
+/// Whether this browser exposes WebGPU (`navigator.gpu`).
+#[wasm_bindgen(js_name = hasWebGpu)]
+pub fn has_webgpu() -> bool {
+    let global = js_sys::global();
+    let nav = js_sys::Reflect::get(&global, &JsValue::from_str("navigator")).unwrap_or(JsValue::UNDEFINED);
+    !nav.is_undefined() && js_sys::Reflect::get(&nav, &JsValue::from_str("gpu")).map(|g| !g.is_undefined()).unwrap_or(false)
+}
+
 #[wasm_bindgen]
 pub struct WasmModel {
-    inner: Model,
+    inner: Rc<RefCell<Model>>,
+    gpu: bool,
 }
 
 #[wasm_bindgen]
 impl WasmModel {
-    /// Load a `.hunch` bundle from bytes.
-    #[wasm_bindgen(constructor)]
-    pub fn new(bytes: &[u8]) -> Result<WasmModel, JsError> {
-        Ok(Self {
-            inner: Model::from_bytes(bytes).map_err(js_err)?,
-        })
+    /// Load a `.hunch` bundle. With `gpu`, runs on WebGPU (falls back to CPU if unavailable).
+    pub async fn load(bytes: Vec<u8>, gpu: bool) -> Result<WasmModel, JsError> {
+        console_error_panic_hook();
+        let mut on_gpu = false;
+        let device = if gpu && has_webgpu() {
+            match Device::wgpu_options().init_async().await {
+                Ok(d) => {
+                    on_gpu = true;
+                    d
+                }
+                Err(_) => Device::flex(),
+            }
+        } else {
+            Device::flex()
+        };
+        let model = Model::from_bytes_on(&bytes, device).map_err(js_err)?;
+        Ok(Self { inner: Rc::new(RefCell::new(model)), gpu: on_gpu })
+    }
+
+    /// True when the model runs on WebGPU.
+    #[wasm_bindgen(getter)]
+    pub fn gpu(&self) -> bool {
+        self.gpu
     }
 
     /// Model metadata as JSON.
-    pub fn info(&self) -> String {
-        self.inner.info().to_string()
+    pub fn info(&self) -> Result<String, JsError> {
+        let m = self.inner.try_borrow().map_err(|_| busy())?;
+        let mut info = m.info();
+        info["device"] = Value::from(if self.gpu { "webgpu" } else { "cpu" });
+        Ok(info.to_string())
     }
 
-    /// Jev-compatible request JSON -> response JSON.
-    pub fn decide(&self, request: &str) -> Result<String, JsError> {
-        let req: DecisionRequest = parse(request, "request")?;
-        let res = self.inner.decide(&req).map_err(js_err)?;
-        Ok(serde_json::to_string(&res).unwrap())
+    /// Decoding options JSON: `{"depth": 8, "think": false}`.
+    #[wasm_bindgen(js_name = setDecode)]
+    pub fn set_decode(&self, options: &str) -> Result<(), JsError> {
+        let d: DecodeOptions = parse(options, "options")?;
+        self.inner.try_borrow_mut().map_err(|_| busy())?.decode = d;
+        Ok(())
     }
 
-    /// Same questions over many states: `states` is a JSON array. Returns a JSON array.
+    /// Jev-compatible request JSON -> Promise<response JSON>.
+    pub fn decide(&self, request: String) -> Promise {
+        let m = self.inner.clone();
+        future_to_promise(async move {
+            let req: DecisionRequest = parse(&request, "request").map_err(to_js)?;
+            let m = m.try_borrow().map_err(|_| to_js(busy()))?;
+            let res = m.decide_async(&req).await.map_err(|e| to_js(js_err(e)))?;
+            Ok(JsValue::from_str(&serde_json::to_string(&res).unwrap()))
+        })
+    }
+
+    /// Same questions over many states (`states` is a JSON array) -> Promise<JSON array>.
     #[wasm_bindgen(js_name = decideBatch)]
-    pub fn decide_batch(&self, states: &str, request: &str) -> Result<String, JsError> {
-        let req: DecisionRequest = parse(request, "request")?;
-        let states: Vec<Value> = parse(states, "states")?;
-        let res = self.inner.decide_batch(&states, &req).map_err(js_err)?;
-        Ok(serde_json::to_string(&res).unwrap())
+    pub fn decide_batch(&self, states: String, request: String) -> Promise {
+        let m = self.inner.clone();
+        future_to_promise(async move {
+            let req: DecisionRequest = parse(&request, "request").map_err(to_js)?;
+            let states: Vec<Value> = parse(&states, "states").map_err(to_js)?;
+            let m = m.try_borrow().map_err(|_| to_js(busy()))?;
+            let res = m.decide_batch_async(&states, &req).await.map_err(|e| to_js(js_err(e)))?;
+            Ok(JsValue::from_str(&serde_json::to_string(&res).unwrap()))
+        })
     }
 
-    /// Train a task. `progress` is called with a JSON progress object per epoch.
-    pub fn train(
-        &mut self,
-        task: &str,
-        questions: &str,
-        examples: &str,
-        options: &str,
-        progress: &js_sys::Function,
-    ) -> Result<String, JsError> {
-        let questions: Map<String, Value> = parse(questions, "questions")?;
-        let examples: Vec<Example> = parse(examples, "examples")?;
-        let opts: TrainOptions = if options.trim().is_empty() {
-            TrainOptions::default()
-        } else {
-            parse(options, "options")?
-        };
-        let mut cb = |p: &Progress| {
-            let _ = progress.call1(
-                &JsValue::NULL,
-                &JsValue::from_str(&serde_json::to_string(p).unwrap()),
-            );
-        };
-        let report = train_task(&mut self.inner, task, &questions, &examples, &opts, &mut cb)
-            .map_err(js_err)?;
-        Ok(serde_json::to_string(&report).unwrap())
+    /// Tool request JSON (`{query, tools, system?, think?}`) -> Promise<response JSON>.
+    #[wasm_bindgen(js_name = callTools)]
+    pub fn call_tools(&self, request: String) -> Promise {
+        let m = self.inner.clone();
+        future_to_promise(async move {
+            let req: ToolRequest = parse(&request, "request").map_err(to_js)?;
+            let m = m.try_borrow().map_err(|_| to_js(busy()))?;
+            let res = m.call_tools_async(&req).await.map_err(|e| to_js(js_err(e)))?;
+            Ok(JsValue::from_str(&serde_json::to_string(&res).unwrap()))
+        })
     }
 
-    /// Metrics per question on labeled examples.
-    pub fn evaluate(
-        &self,
-        questions: &str,
-        examples: &str,
-        zero_shot: bool,
-    ) -> Result<String, JsError> {
-        let questions: Map<String, Value> = parse(questions, "questions")?;
-        let examples: Vec<Example> = parse(examples, "examples")?;
-        let r = evaluate(&self.inner, &questions, &examples, zero_shot).map_err(js_err)?;
-        Ok(Value::Object(r).to_string())
+    /// JSON array of texts -> Promise<JSON array of embeddings>.
+    pub fn embed(&self, texts: String) -> Promise {
+        let m = self.inner.clone();
+        future_to_promise(async move {
+            let texts: Vec<String> = parse(&texts, "texts").map_err(to_js)?;
+            let m = m.try_borrow().map_err(|_| to_js(busy()))?;
+            let res = m.embed_texts_async(&texts).await.map_err(|e| to_js(js_err(e)))?;
+            Ok(JsValue::from_str(&serde_json::to_string(&res).unwrap()))
+        })
     }
 
-    #[wasm_bindgen(js_name = removeTask)]
-    pub fn remove_task(&mut self, name: &str) -> bool {
-        self.inner.remove_task(name)
+    /// Post-train a task (LoRA). `progress` receives a progress JSON string after every step and
+    /// may return `false` to stop. Promise<report JSON>.
+    pub fn train(&self, task: String, questions: String, examples: String, options: String, progress: js_sys::Function) -> Promise {
+        let m = self.inner.clone();
+        future_to_promise(async move {
+            let questions: Map<String, Value> = parse(&questions, "questions").map_err(to_js)?;
+            let examples: Vec<Example> = parse(&examples, "examples").map_err(to_js)?;
+            let opts: TrainOptions = if options.trim().is_empty() { TrainOptions::default() } else { parse(&options, "options").map_err(to_js)? };
+            let start = js_sys::Date::now();
+            let mut m = m.try_borrow_mut().map_err(|_| to_js(busy()))?;
+            let cb = |p: &Progress| {
+                let r = progress.call1(&JsValue::NULL, &JsValue::from_str(&serde_json::to_string(p).unwrap()));
+                !matches!(r, Ok(v) if v == JsValue::FALSE)
+            };
+            let mut report = train_task_async(&mut m, &task, &questions, &examples, &opts, cb).await.map_err(|e| to_js(js_err(e)))?;
+            report.seconds = (js_sys::Date::now() - start) / 1000.0;
+            Ok(JsValue::from_str(&serde_json::to_string(&report).unwrap()))
+        })
     }
 
-    /// Serialize the model (with trained tasks) to `.hunch` bytes.
+    /// Metrics per question on labeled examples -> Promise<JSON>.
+    pub fn evaluate(&self, questions: String, examples: String) -> Promise {
+        let m = self.inner.clone();
+        future_to_promise(async move {
+            let questions: Map<String, Value> = parse(&questions, "questions").map_err(to_js)?;
+            let examples: Vec<Example> = parse(&examples, "examples").map_err(to_js)?;
+            let m = m.try_borrow().map_err(|_| to_js(busy()))?;
+            let r = evaluate_async(&m, &questions, &examples).await.map_err(|e| to_js(js_err(e)))?;
+            Ok(JsValue::from_str(&Value::Object(r).to_string()))
+        })
+    }
+
+    /// Serialize the model (weights unchanged, plus the trained task and adapter).
     #[wasm_bindgen(js_name = toBytes)]
     pub fn to_bytes(&self) -> Result<Vec<u8>, JsError> {
-        self.inner.to_bytes().map_err(js_err)
+        self.inner.try_borrow().map_err(|_| busy())?.to_bytes().map_err(js_err)
     }
 }
 
@@ -124,9 +195,24 @@ pub fn aggregate_samples(questions: &str, samples: &str) -> Result<String, JsErr
     Ok(Value::Object(schema::aggregate_samples(&q, &s).map_err(js_err)?).to_string())
 }
 
-/// Read a bundle header without loading weights.
+/// Read a bundle's metadata without loading weights.
 #[wasm_bindgen(js_name = readHeader)]
 pub fn read_header(bytes: &[u8]) -> Result<String, JsError> {
-    let h = hunch_core::Bundle::read_header(bytes).map_err(js_err)?;
-    Ok(serde_json::to_string(&h).unwrap())
+    let h = hunch_core::Bundle::read_meta(bytes).map_err(|e| JsError::new(&format!("[BUNDLE_ERROR] {e}")))?;
+    Ok(Value::Object(h).to_string())
+}
+
+fn console_error_panic_hook() {
+    static SET: std::sync::Once = std::sync::Once::new();
+    SET.call_once(|| {
+        std::panic::set_hook(Box::new(|info| {
+            web_sys_console_error(&info.to_string());
+        }));
+    });
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = console, js_name = error)]
+    fn web_sys_console_error(s: &str);
 }

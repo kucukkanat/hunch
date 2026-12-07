@@ -166,7 +166,8 @@ export interface Metrics {
 }
 
 export interface Progress {
-  question: string;
+  step: number;
+  total: number;
   epoch: number;
   epochs: number;
   loss: number;
@@ -176,23 +177,56 @@ export interface TrainReport {
   task: string;
   train_examples: number;
   validation_examples: number;
+  /** Rows skipped because a question had no usable label. */
+  skipped: number;
   metrics: Record<string, Metrics>;
   zero_shot: Record<string, Metrics>;
+  epoch_loss: number[];
   history: Progress[];
+  seconds: number;
 }
 
 export interface ModelInfo {
   name: string;
-  tier: string;
-  source: string;
-  source_license: string;
-  hidden: number;
+  architecture: "needle-3";
+  /** Layers in the bundle. */
   layers: number;
-  max_tokens: number;
-  quant: string;
-  span_head: boolean;
-  tasks: Record<string, { questions: Questions; metrics: Record<string, Metrics>; examples: number; method: string }>;
-  base_id: string;
+  /** Layers used when answering. */
+  depth: number;
+  d_model: number;
+  vocab: number;
+  max_context: number;
+  tasks: Record<string, { questions: Questions; report: { metrics: Record<string, Metrics>; zero_shot: Record<string, Metrics>; train_examples: number; epochs: number; depth: number } }>;
+  adapter: { rank: number; alpha: number } | null;
+  decode: { depth: number | null; think: boolean };
+  bytes: number;
+  device?: "webgpu" | "cpu";
+}
+
+/** A tool the model may call (OpenAI-style function definition). */
+export interface Tool {
+  name: string;
+  description?: string;
+  /** JSON Schema of the arguments object. */
+  parameters?: Record<string, unknown>;
+}
+
+export interface ToolCall {
+  name: string;
+  arguments: Record<string, JsonValue>;
+}
+
+export interface ToolResponse {
+  id: string;
+  model: string;
+  /** Empty when no tool fits the query. */
+  calls: ToolCall[];
+  reasoning?: string;
+  /** Geometric-mean probability of the answer tokens. */
+  confidence: number;
+  /** Scored closed choices (tool names, enums, booleans) and their option probabilities. */
+  choices: { path: string[]; options: JsonValue[]; probabilities: number[]; chosen: number }[];
+  usage: Usage;
 }
 
 /** Errors thrown by Hunch carry a stable `code`. */

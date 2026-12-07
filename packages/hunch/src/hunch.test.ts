@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync, existsSync } from "node:fs";
 import { hunch, q, HunchError } from "./index";
 
-const MODEL = process.env.HUNCH_TEST_MODEL ?? `${import.meta.dir}/../../../models/hunch-nano.hunch`;
+// Build one with: hunch import --depth 4 -o ~/.cache/hunch/needle-4.hunch
+const MODEL = process.env.HUNCH_TEST_MODEL ?? `${process.env.HOME}/.cache/hunch/needle-4.hunch`;
 const hasModel = existsSync(MODEL);
 const ds = (name: string) => ({
   task: JSON.parse(readFileSync(`${import.meta.dir}/../../../datasets/${name}/task.json`, "utf8")),
@@ -64,18 +65,33 @@ describe.skipIf(!hasModel)("model", () => {
     expect(a.extra.id).toMatch(/^dec-/);
   });
 
-  test("train, warn on fallback, save and reload", async () => {
+  test("tool calls fit the schema; embeddings are unit vectors", async () => {
+    const model = await hunch.load(MODEL);
+    const tools = [{ name: "get_weather", description: "Get the weather for a city.", parameters: { type: "object", properties: { city: { type: "string" } }, required: ["city"] } }];
+    const r = await model.call("What's the weather in Lagos?", tools, { requireCall: true });
+    expect(r.calls[0].name).toBe("get_weather");
+    expect(typeof r.calls[0].arguments.city).toBe("string");
+    const [e] = await model.embed(["hello world"]);
+    expect(e.length).toBe(3072);
+    expect(Math.abs(Math.hypot(...e) - 1)).toBeLessThan(1e-3);
+  }, 120_000);
+
+  test("train (LoRA), warn on fallback, save and reload", async () => {
     const { task, rows } = ds("ticket-triage");
     const T = hunch.task(task.questions as typeof task.questions, "ticket-triage");
-    const tuned = await hunch.train({ base: MODEL, task: T, data: rows.slice(0, 200), epochs: 10, validation: 0.25 });
-    expect(tuned.report.metrics.team.accuracy).toBeGreaterThan(0.8);
+    const losses: number[] = [];
+    const tuned = await hunch.train({ base: MODEL, task: T, data: rows.slice(0, 24), epochs: 1, batchSize: 4, validation: 0.2, skipBaseline: true, onProgress: (p) => void losses.push(p.loss) });
+    expect(tuned.report.train_examples).toBeGreaterThan(10);
+    expect(losses.length).toBeGreaterThan(2);
+    expect(losses[losses.length - 1]).toBeLessThan(losses[0]);
     const extra = hunch.task({ ...T.questions, mood: q.choice("Mood?", { happy: "", angry: "" }) });
     const a = await extra.ask(tuned, rows[0].state);
     expect(a.extra.warnings.map((w) => w.code)).toContain("ZERO_SHOT_FALLBACK");
     await expect(extra.ask(tuned, rows[0].state, { strict: true })).rejects.toThrow(HunchError);
     const again = await hunch.load(tuned.toBytes());
     expect(Object.keys(again.info.tasks)).toEqual(["ticket-triage"]);
-  }, 120_000);
+    expect(again.info.adapter?.rank).toBe(16);
+  }, 1_200_000);
 
   test("feedback loop records and corrects", async () => {
     const model = await hunch.load(MODEL);

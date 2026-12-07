@@ -102,8 +102,15 @@ impl Engine {
         }
     }
 
-    /// Decode an answer of type `ty` after `prompt` (ids starting with BOS).
+    /// Decode an answer of type `ty` after `prompt` (ids starting with BOS). Blocks; use
+    /// [`Engine::complete_async`] in the browser.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn complete(&self, prompt: &[u32], ty: &Ty, opts: &GenOptions) -> Result<Completion, GenError> {
+        pollster::block_on(self.complete_async(prompt, ty, opts))
+    }
+
+    /// Decode an answer of type `ty` after `prompt` (ids starting with BOS).
+    pub async fn complete_async(&self, prompt: &[u32], ty: &Ty, opts: &GenOptions) -> Result<Completion, GenError> {
         if prompt.is_empty() || prompt.len() > MAX_PROMPT {
             return Err(GenError::PromptTooLong(prompt.len()));
         }
@@ -111,15 +118,15 @@ impl Engine {
         let extra = if opts.think { opts.max_think_tokens + 4 } else { 2 } + opts.max_answer_tokens;
         let capacity = (bucket + extra).div_ceil(64) * 64;
         let mut st = self.model.new_state(opts.depth, capacity);
-        let t0 = std::time::Instant::now();
-        let mut logits = self.logits(self.model.extend(&mut st, prompt, bucket, Output::Last).logits);
+        let t0 = now();
+        let mut logits = self.logits(self.model.extend(&mut st, prompt, bucket, Output::Last).logits).await;
         prof(2, t0);
 
         // Reasoning, then the <tool_call> marker.
         let mut reasoning = None;
         if opts.think {
             let first = argmax_among(&logits, &[self.think, self.tool_call]);
-            logits = self.step(&mut st, first);
+            logits = self.step(&mut st, first).await;
             if first == self.think {
                 let mut ids = Vec::new();
                 while ids.len() < opts.max_think_tokens {
@@ -128,15 +135,15 @@ impl Engine {
                         break;
                     }
                     ids.push(t);
-                    logits = self.step(&mut st, t);
+                    logits = self.step(&mut st, t).await;
                 }
                 for t in std::iter::once(self.think_end).chain(self.newline.iter().copied()).chain([self.tool_call]) {
-                    logits = self.step(&mut st, t);
+                    logits = self.step(&mut st, t).await;
                 }
                 reasoning = Some(self.tok.decode(&ids).trim().to_string());
             }
         } else {
-            logits = self.step(&mut st, self.tool_call);
+            logits = self.step(&mut st, self.tool_call).await;
         }
 
         let mut m = Matcher::new(ty);
@@ -157,7 +164,7 @@ impl Engine {
                     bm.restrict(k);
                     let mut b = Branch { st: st.clone(), m: bm, logits: logits.clone(), bytes: vec![], lp: 0.0, n: 0 };
                     while b.m.alive(id) && !b.m.is_complete() && b.n < opts.max_answer_tokens {
-                        self.advance(&mut b);
+                        self.advance(&mut b).await;
                     }
                     branches.push(b);
                 }
@@ -179,7 +186,7 @@ impl Engine {
                 continue;
             }
             let mut b = Branch { st, m, logits, bytes: vec![], lp: 0.0, n: 0 };
-            self.advance(&mut b);
+            self.advance(&mut b).await;
             (st, m, logits) = (b.st, b.m, b.logits);
             bytes.extend(b.bytes);
             logprob += b.lp;
@@ -192,8 +199,8 @@ impl Engine {
     }
 
     /// One constrained greedy token on a branch.
-    fn advance(&self, b: &mut Branch) {
-        let t0 = std::time::Instant::now();
+    async fn advance(&self, b: &mut Branch) {
+        let t0 = now();
         let allowed = self.trie.allowed(&b.m);
         prof(0, t0);
         let t = argmax_among(&b.logits, &allowed);
@@ -204,7 +211,7 @@ impl Engine {
         b.bytes.extend(tb);
         b.n += 1;
         if !b.m.is_complete() {
-            b.logits = self.step(&mut b.st, t);
+            b.logits = self.step(&mut b.st, t).await;
         }
     }
 
@@ -224,15 +231,15 @@ impl Engine {
         best.0
     }
 
-    fn step(&self, st: &mut State, t: u32) -> Vec<f32> {
-        let t0 = std::time::Instant::now();
-        let l = self.logits(self.model.extend(st, &[t], 1, Output::Last).logits);
+    async fn step(&self, st: &mut State, t: u32) -> Vec<f32> {
+        let t0 = now();
+        let l = self.logits(self.model.extend(st, &[t], 1, Output::Last).logits).await;
         prof(1, t0);
         l
     }
 
-    fn logits(&self, t: Tensor<3>) -> Vec<f32> {
-        t.into_data().convert::<f32>().try_to_vec::<f32>().unwrap()
+    async fn logits(&self, t: Tensor<3>) -> Vec<f32> {
+        t.into_data_async().await.expect("read logits").convert::<f32>().try_to_vec::<f32>().unwrap()
     }
 }
 
@@ -280,18 +287,35 @@ thread_local! {
     static PROF: std::cell::RefCell<[(f64, usize); 3]> = const { std::cell::RefCell::new([(0.0, 0); 3]) };
 }
 
-/// Opt-in timing (`HUNCH_PROFILE=1`): mask, model step, prefill.
-fn prof(slot: usize, t0: std::time::Instant) {
-    if std::env::var_os("HUNCH_PROFILE").is_some() {
+#[cfg(not(target_arch = "wasm32"))]
+type Instant = Option<std::time::Instant>;
+#[cfg(target_arch = "wasm32")]
+type Instant = Option<()>;
+
+/// Opt-in timing (`HUNCH_PROFILE=1`, native only).
+fn now() -> Instant {
+    #[cfg(not(target_arch = "wasm32"))]
+    return std::env::var_os("HUNCH_PROFILE").map(|_| std::time::Instant::now());
+    #[cfg(target_arch = "wasm32")]
+    None
+}
+
+/// Accumulate time since `t0` into a slot: mask, model step, prefill.
+fn prof(slot: usize, t0: Instant) {
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(t0) = t0 {
         PROF.with(|p| {
             let mut p = p.borrow_mut();
             p[slot].0 += t0.elapsed().as_secs_f64() * 1e3;
             p[slot].1 += 1;
         });
     }
+    #[cfg(target_arch = "wasm32")]
+    let _ = (slot, t0);
 }
 
 fn prof_report() {
+    #[cfg(not(target_arch = "wasm32"))]
     if std::env::var_os("HUNCH_PROFILE").is_some() {
         PROF.with(|p| {
             let mut p = p.borrow_mut();

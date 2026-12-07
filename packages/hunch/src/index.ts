@@ -1,10 +1,11 @@
 /**
- * Hunch: tiny models for typed decisions (Jev-compatible) and entity extraction.
+ * Hunch: post-train Cactus Compute's Needle 3 on your own tasks, in the browser (WebGPU) or
+ * in Bun/Node, and get typed answers with probabilities, tool calls and embeddings.
  *
  * ```ts
  * import { hunch, q } from "hunch";
  * const Triage = hunch.task({ team: q.choice("Which team?", { payments: "...", shipping: "..." }) });
- * const model = await hunch.load("hunch-small");
+ * const model = await hunch.load("needle");
  * const a = await Triage.ask(model, { ticket });
  * a.team.choice; // "payments" | "shipping"
  * ```
@@ -17,7 +18,7 @@ import { init_ as init, questionsToSchema, schemaToQuestions } from "./runtime.j
 import { HunchError, type Example, type JsonValue, type Labels, type Questions, type TrainReport } from "./types.js";
 
 export interface TrainConfig<Q extends Questions> extends TrainOptions {
-  /** Base model (copied, never modified), a path/name, or bytes. */
+  /** Base model (copied, never modified), a path/name, or bytes. Loaded on WebGPU when available. */
   base: Model | ModelSource;
   task: Task<Q>;
   /** Stored task name (default: the task's name). */
@@ -76,7 +77,7 @@ export const hunch = {
 export default hunch;
 export { q, Task, Model, load, task, train, feedback, HunchError };
 export type * from "./types.js";
-export type { TrainOptions, ModelSource } from "./model.js";
+export type { TrainOptions, ModelSource, DecodeOptions, CallOptions, LoadOptions } from "./model.js";
 export type { Teacher, TeacherConfig, TeacherOptions } from "./teacher.js";
 export type { FeedbackLog, FeedbackStore, FeedbackRecord } from "./feedback.js";
 export type { AskOptions, Result, Extra } from "./task.js";
