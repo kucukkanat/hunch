@@ -12,5 +12,5 @@ pub mod weights;
 
 pub use config::Config;
 pub use error::{Error, Result};
-pub use model::{Needle, Trace};
+pub use model::{Needle, Output, State, Trace};
 pub use weights::Checkpoint;

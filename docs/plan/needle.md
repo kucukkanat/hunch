@@ -84,8 +84,29 @@ Benchmark: `cargo run -p hunch-needle --release --features wgpu --example bench 
 - **New finding: kernels recompile for every new sequence length.** Fusion and autotune are compiled per shape, so naive generation compiles new kernels at every step (about 0.45 s each the first time). The KV cache must use a fixed-capacity buffer with masking, or lengths padded to fixed sizes.
 - **At 1 token, CPU still beats WebGPU** (4.8 ms vs 14 ms). Decode on the GPU needs a fused attention-with-KV-cache kernel and fused norm/RoPE before it wins.
 
+#### KV cache (2026-12-07)
+The full forward pass and a decode step are now the same operation: `Needle::extend(state, tokens, bucket, output)` runs a chunk of new tokens at an offset. The `State` carries:
+
+- **Attention cache:** a fixed-capacity K/V buffer per layer. Keys are stored after RoPE. Writes go through a one-hot placement matrix, so the offset is data, not shape.
+- **Convolution tails:** the last 2 positions of q/k/v before the convolution, per layer, and the last 9 Engram values before the convolution, per site.
+- **Token history** for the n-gram hashes.
+
+Chunks are padded to a bucket size, and tails and output rows are picked out with one-hot matrices. Every decode step therefore has the same shapes, and prefill compiles once per bucket. **Parity:** token-by-token decoding and padded mixed-size chunks both reproduce the reference logits at all 59 positions, with about 2e-6 relative error on CPU and on WebGPU.
+
+Greedy generation, 59-token prompt (prefill bucket 64), cache capacity 256, warm:
+
+| Depth | CPU prefill | CPU decode | WebGPU prefill | WebGPU decode |
+|---|---|---|---|---|
+| 4 | 30 ms | 539 tok/s (1.9 ms) | 8 ms | 241 tok/s (4.2 ms) |
+| 8 | 49 ms | 356 tok/s (2.8 ms) | 13 ms | 143 tok/s (7.0 ms) |
+| 20 | 110 ms | 174 tok/s (5.7 ms) | 29 ms | 63 tok/s (15.8 ms) |
+
+- **No more per-step recompiles.** Only the first decode step after loading is slow on WebGPU (0.8 s, compiling the shapes for 1 token). After that, every step costs the same. End-to-end generation at depth 20 on WebGPU went from about 10 s (no cache) to 0.7 s.
+- **Cold start:** the first prefill on WebGPU takes about 4.6 s because of kernel compilation and autotune. In the browser this needs a warm-up pass and, ideally, a persistent autotune cache.
+- **The split for now:** WebGPU for prefill (about 4× faster than CPU), CPU for single-token decode (about 3× faster than WebGPU).
+
 **Next:**
-1. KV cache with a fixed-capacity buffer (no per-step recompiles).
+1. ~~KV cache with a fixed-capacity buffer (no per-step recompiles).~~ Done.
 2. A fused decode-attention kernel (q/k norm, RoPE, attention over the cache, gate).
 3. Pick CPU or GPU per call by size until GPU decode wins.
 4. Run the same benchmarks in a real browser on WebGPU through `hunch-wasm`.

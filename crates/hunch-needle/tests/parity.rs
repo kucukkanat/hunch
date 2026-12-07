@@ -6,7 +6,7 @@
 use burn::prelude::*;
 use hunch_needle::model::engram_indices;
 use hunch_needle::weights::HostTensor;
-use hunch_needle::{Checkpoint, Needle};
+use hunch_needle::{Checkpoint, Needle, Output};
 use std::path::PathBuf;
 
 fn cache() -> PathBuf {
@@ -96,6 +96,66 @@ fn check(device: Device) {
         assert!(lg < 1e-3, "{name}: logits drift {lg}");
         assert_eq!(agree, t, "{name}: argmax disagreement");
     }
+}
+
+/// Incremental decoding must reproduce the reference logits at every position, whatever the
+/// chunking: token by token, and padded chunks of mixed sizes.
+fn check_decode(device: Device) {
+    let ckpt_path = cache().join("checkpoints/needle3.safetensors");
+    let (Some(consts), true) = (golden("consts"), ckpt_path.exists()) else {
+        eprintln!("skipping: no checkpoint/golden files in {}", cache().display());
+        return;
+    };
+    let ck = Checkpoint::open(&ckpt_path).unwrap();
+    let p1: Vec<i32> = consts.tensors["hada_perm1"].data.iter().map(|&x| x as i32).collect();
+    let p2: Vec<i32> = consts.tensors["hada_perm2"].data.iter().map(|&x| x as i32).collect();
+    let model = Needle::load(&ck, (&p1, &p2), &device).unwrap();
+    let g = golden("tool").unwrap();
+    let tokens: Vec<u32> = g.tensors["tokens"].data.iter().map(|&x| x as u32).collect();
+    let theirs = &g.tensors["logits"].data;
+    let v = 8192;
+
+    // (chunk sizes, bucket for each chunk)
+    let plans: [(&str, Vec<(usize, usize)>); 2] = [
+        ("token by token", vec![(1, 1); tokens.len()]),
+        ("mixed chunks", {
+            let mut p = vec![(20, 32), (7, 8), (8, 8), (3, 8)];
+            p.extend(vec![(1, 1); tokens.len() - 38]);
+            p
+        }),
+    ];
+    for (name, plan) in plans {
+        let mut st = model.new_state(20, 96);
+        let mut at = 0;
+        let mut worst = 0f32;
+        let mut agree = 0;
+        for (n, bucket) in plan {
+            let chunk = &tokens[at..at + n];
+            let ours = host(model.extend(&mut st, chunk, bucket, Output::All).logits);
+            for i in 0..n {
+                let o = &ours[i * v..(i + 1) * v];
+                let t = &theirs[(at + i) * v..(at + i + 1) * v];
+                worst = worst.max(rel_err(o, t));
+                agree += (argmax(o) == argmax(t)) as usize;
+            }
+            at += n;
+        }
+        println!("decode {name}: logits rel {worst:.2e}, argmax agree {agree}/{}", tokens.len());
+        assert_eq!(at, tokens.len());
+        assert!(worst < 1e-3, "{name}: drift {worst}");
+        assert_eq!(agree, tokens.len(), "{name}: argmax disagreement");
+    }
+}
+
+#[test]
+fn decode_cpu() {
+    check_decode(Device::flex());
+}
+
+#[cfg(feature = "wgpu")]
+#[test]
+fn decode_wgpu() {
+    check_decode(Device::wgpu(Default::default()));
 }
 
 #[test]
