@@ -8,9 +8,12 @@ pub mod error;
 #[cfg(feature = "wgpu")]
 pub mod kernels;
 pub mod model;
+pub mod prompt;
+pub mod tokenizer;
 pub mod weights;
 
 pub use config::Config;
 pub use error::{Error, Result};
 pub use model::{Needle, Output, State, Trace};
+pub use tokenizer::Tokenizer;
 pub use weights::Checkpoint;
