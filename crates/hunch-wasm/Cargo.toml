@@ -8,7 +8,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-hunch-core = { path = "../hunch-core", features = ["wgpu", "fusion"] }
+hunch-core = { path = "../hunch-core", features = ["wgpu"] }
 burn = { workspace = true, features = ["webgpu"] }
 serde.workspace = true
 serde_json.workspace = true

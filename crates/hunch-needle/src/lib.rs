@@ -10,6 +10,8 @@ pub mod generate;
 pub mod grammar;
 pub mod lora;
 #[cfg(feature = "wgpu")]
+pub mod matmul;
+#[cfg(feature = "wgpu")]
 pub mod kernels;
 pub mod model;
 pub mod prompt;

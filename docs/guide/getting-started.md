@@ -100,9 +100,9 @@ See [tools and embeddings](./tools).
 ## Serve it
 
 ```sh
-hunch serve needle-8 --port 8787 &
+hunch serve needle-8 --port 8788 &
 sleep 3
-curl -s localhost:8787/v1/decisions -d '{"state":"Charged twice","questions":{"team":{"type":"choice","instructions":"Which team?","criteria":{"payments":"Money","shipping":"Parcels"}}}}'
+curl -s localhost:8788/v1/decisions -d '{"state":"Charged twice","questions":{"team":{"type":"choice","instructions":"Which team?","criteria":{"payments":"Money","shipping":"Parcels"}}}}'
 kill %1
 ```
 

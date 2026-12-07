@@ -3,7 +3,7 @@ layout: home
 hero:
   name: hunch
   text: Your own post-trained Needle, everywhere.
-  tagline: Post-train Cactus Compute's Needle 3 on your tasks, in the browser or natively on the GPU, and get typed answers with probabilities, tool calls and embeddings. Jev-compatible JSON, offline by design.
+  tagline: Post-train Cactus Compute's Needle 3 on your tasks, in the browser on WebGPU or natively, and get typed answers with probabilities, tool calls and embeddings. Jev-compatible JSON, offline by design.
   actions:
     - theme: brand
       text: Get started
@@ -16,7 +16,7 @@ features:
   - title: Needle 3, ported
     details: Cactus Compute's 121M-parameter tool-calling model (Apache-2.0), reimplemented in Rust on Burn and checked against the reference to 1e-6 at every layer. Use 2 to 20 of its layers; 15 MB at depth 4.
   - title: Train in the tab
-    details: LoRA post-training runs in the browser (WebAssembly, WebGPU experimental), or on Metal, Vulkan, CUDA or CPU natively. A few hundred labeled rows (or rows an LLM writes for you) turn the base model into your model.
+    details: LoRA post-training runs on WebGPU in the browser, or on Metal, Vulkan, CUDA or CPU natively. A few hundred labeled rows (or rows an LLM writes for you) turn the base model into your model.
   - title: Answers you can branch on
     details: Decoding is constrained to your schema, so output always parses. Every closed choice is scored by the model itself, so you get calibrated probabilities, not prose.
   - title: Offline by design

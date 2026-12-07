@@ -42,11 +42,36 @@
     if (new URLSearchParams(location.search).has("bench")) {
       const task = await (await fetch("./datasets/ticket-triage/task.json")).json();
       const rows = (await (await fetch("./datasets/ticket-triage/data.jsonl")).text()).trim().split("\n").slice(0, 6).map((l) => JSON.parse(l));
+      const prof = new URLSearchParams(location.search).has("prof") ? new Profiler({ sampleInterval: 1, maxBufferSize: 200000 }) : null;
       for (const row of rows) {
         const t0 = performance.now();
         const res = await model.decide({ state: row.state, questions: task.questions });
         log(`triage ${(performance.now() - t0).toFixed(0)} ms (${res.usage.input_tokens} in, ${res.usage.output_tokens} out) ${JSON.stringify(res.usage.timing)}`);
       }
+      if (prof) {
+        const trace = await prof.stop();
+        const self = new Map(), total = new Map();
+        const name = (f) => (trace.frames[f]?.name || `?${f}`).replace(/\[[0-9a-f]{16}\]/g, "");
+        for (const s of trace.samples) {
+          if (s.stackId === undefined) continue;
+          let st = trace.stacks[s.stackId];
+          self.set(name(st.frameId), (self.get(name(st.frameId)) ?? 0) + 1);
+          const seen = new Set();
+          while (st) { const n = name(st.frameId); if (!seen.has(n)) { total.set(n, (total.get(n) ?? 0) + 1); seen.add(n); } st = st.parentId === undefined ? null : trace.stacks[st.parentId]; }
+        }
+        const top = (m, f = () => true) => [...m.entries()].filter(([k]) => f(k)).sort((a, b) => b[1] - a[1]).slice(0, 30).map(([k, v]) => `${v}\t${k.slice(0, 150)}`).join("\n");
+        log(`samples ${trace.samples.length}\n-- self --\n${top(self)}\n-- total (hunch/burn/cubecl/wgpu) --\n${top(total, (k) => /hunch|burn|cubecl|wgpu/.test(k))}`);
+      }
+    }
+    if (new URLSearchParams(location.search).has("train")) {
+      const task = await (await fetch("./datasets/ticket-triage/task.json")).json();
+      const rows = (await (await fetch("./datasets/ticket-triage/data.jsonl")).text()).trim().split("\n").slice(0, Number(new URLSearchParams(location.search).get("rows") ?? 16)).map((l) => JSON.parse(l));
+      let last = performance.now();
+      const report = await model.trainInPlace("t", task.questions, rows, {
+        epochs: 1, batchSize: Number(new URLSearchParams(location.search).get("batch") ?? 4), validation: 0, skipBaseline: true,
+        onProgress: (p) => { const now = performance.now(); log(`step ${p.step}/${p.total} loss ${p.loss.toFixed(3)} ${(now - last).toFixed(0)} ms`); last = now; },
+      });
+      log(`trained ${report.train_examples} rows`);
     }
     window.__done = true;
   } catch (e) {

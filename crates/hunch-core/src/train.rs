@@ -47,8 +47,8 @@ impl Default for TrainOptions {
     fn default() -> Self {
         Self {
             method: "lora".into(),
-            epochs: 4,
-            lr: 1e-3,
+            epochs: 5,
+            lr: 2e-3,
             batch_size: 8,
             validation: 0.2,
             seed: 42,
@@ -135,6 +135,10 @@ pub async fn train_task_async(
     let qs = parse_questions(questions)?;
     let tool = task::tool(&qs);
     let tok = model.tokenizer().clone();
+    // Rows that label only some questions (feedback corrections, say) get the current model's
+    // answer for the rest, so training keeps its behaviour there and learns the corrections.
+    let data = fill_missing(model, questions, &qs, data).await?;
+    let data = &data[..];
     let mut usable = Vec::new();
     let mut seqs = Vec::new();
     for (i, ex) in data.iter().enumerate() {
@@ -146,8 +150,8 @@ pub async fn train_task_async(
         seqs.push(nt::Example { prompt, target });
     }
     let skipped = data.len() - usable.len();
-    if seqs.len() < 2 {
-        return Err(HunchError::Training(format!("need at least 2 labeled rows with every question answered, got {}", seqs.len())));
+    if seqs.is_empty() {
+        return Err(HunchError::Training("no usable rows: label at least one question per row".into()));
     }
     let (tr, va) = split(seqs.len(), opts.validation, opts.seed);
     let train_seqs: Vec<nt::Example> = tr.iter().map(|&i| seqs[i].clone()).collect();
@@ -180,7 +184,8 @@ pub async fn train_task_async(
         go
     })
     .await;
-    let adapter = needle.adapter.as_ref().map(|a| (a.rank, a.alpha, a.export())).expect("trained adapter");
+    let trained = needle.adapter.as_ref().expect("trained adapter");
+    let adapter = (trained.rank, trained.alpha, trained.export_async().await);
     needle.merge_adapter();
 
     let metrics = if val_rows.is_empty() { Map::new() } else { evaluate_async(model, questions, &val_rows).await? };
@@ -202,6 +207,54 @@ pub async fn train_task_async(
     }) };
     model.install(name, record, adapter);
     Ok(out)
+}
+
+/// Complete partially labeled rows with the model's own answers (see `train_task_async`).
+async fn fill_missing(model: &Model, questions: &Map<String, Value>, qs: &[Question], data: &[Example]) -> Result<Vec<Example>> {
+    let partial: Vec<usize> = (0..data.len())
+        .filter(|&i| {
+            let n = qs.iter().filter(|q| data[i].answers.contains_key(&q.name)).count();
+            n > 0 && n < qs.len()
+        })
+        .collect();
+    let mut out = data.to_vec();
+    if partial.is_empty() {
+        return Ok(out);
+    }
+    let req = crate::api::DecisionRequest { questions: questions.clone(), ..Default::default() };
+    let states: Vec<Value> = partial.iter().map(|&i| data[i].state.clone()).collect();
+    let res = model.decide_batch_async(&states, &req).await?;
+    for (&i, r) in partial.iter().zip(&res) {
+        for q in qs {
+            if out[i].answers.contains_key(&q.name) {
+                continue;
+            }
+            if let Some(label) = r.answers.get(&q.name).and_then(|a| answer_label(q, a)) {
+                out[i].answers.insert(q.name.clone(), label);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// A Jev answer turned back into a training label.
+fn answer_label(q: &Question, a: &Value) -> Option<Value> {
+    Some(match &q.kind {
+        Kind::Noul { .. } => json!(a.get("noul")?.as_f64()? >= 0.5),
+        Kind::Choice { .. } => a.get("choice")?.clone(),
+        Kind::Score { .. } => {
+            let p = a.get("probabilities")?.as_object()?;
+            let best = p.iter().max_by(|x, y| x.1.as_f64().unwrap_or(0.0).partial_cmp(&y.1.as_f64().unwrap_or(0.0)).unwrap())?;
+            json!(best.0.parse::<u64>().ok()?)
+        }
+        Kind::Spans { .. } => Value::Array(
+            a.get("spans")?
+                .as_array()?
+                .iter()
+                .map(|s| json!({"label": s["label"], "text": s["text"]}))
+                .collect(),
+        ),
+    })
 }
 
 /// Validation metrics per question: accuracy/F1/ECE for closed questions, exact-match span F1.

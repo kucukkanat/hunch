@@ -1,2 +1,4 @@
 [target.wasm32-unknown-unknown]
-rustflags = ["-C", "target-feature=+simd128", "--cfg", "getrandom_backend=\"wasm_js\""]
+# Export the static constructors so the linker does not wrap every export to re-run them
+# (CubeCL registers thousands through `inventory`); wasm-bindgen then runs them once at init.
+rustflags = ["-C", "target-feature=+simd128", "--cfg", "getrandom_backend=\"wasm_js\"", "-C", "link-arg=--export=__wasm_call_ctors"]

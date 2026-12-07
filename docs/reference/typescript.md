@@ -37,7 +37,7 @@ console.log(team, b.team.probabilities);
 
 ## Models
 
-- `hunch.load(source, { gpu? })`: load bytes, an `ArrayBuffer`, a path or a name (Bun/Node). In the browser pass bytes. Runs on the CPU; `gpu: true` opts into WebGPU (experimental, where `hunch.webgpuSupported()`). Never touches the network.
+- `hunch.load(source, { gpu? })`: load bytes, an `ArrayBuffer`, a path or a name (Bun/Node). In the browser pass bytes; it runs on WebGPU where `hunch.webgpuSupported()` (default `gpu: true`), else on the CPU. Never touches the network.
 - `hunch.webgpuSupported()`: whether this browser can run Hunch on WebGPU (needs the `subgroups` feature).
 - `model.info`: `{ name, architecture, layers, depth, tasks, adapter, decode, bytes, device }`.
 - `model.gpu`: running on WebGPU.
@@ -63,7 +63,7 @@ console.log(r.answers.team, r.usage);
 
 `hunch.train({ base, task, data?, teacher?, unlabeled?, teacherOptions?, name?, ...options })` copies `base` (a model, path, name or bytes), labels `unlabeled` with `teacher` if given (human labels in `data` win), and trains a LoRA adapter. Returns the trained model with a `report`: `{ task, train_examples, validation_examples, skipped, metrics, zero_shot, epoch_loss, history, seconds }`.
 
-Options: `epochs` (4), `lr` (1e-3), `batchSize` (8), `validation` (0.2), `seed`, `rank` (16), `depth`, `skipBaseline`, `onProgress(p)` with `p = { step, total, epoch, epochs, loss }` (return `false` to stop). See [training](../guide/training).
+Options: `epochs` (5), `lr` (2e-3), `batchSize` (8), `validation` (0.2), `seed`, `rank` (16), `depth`, `skipBaseline`, `onProgress(p)` with `p = { step, total, epoch, epochs, loss }` (return `false` to stop). See [training](../guide/training).
 
 ## Teachers
 

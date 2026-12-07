@@ -1,6 +1,6 @@
 /**
- * Hunch: post-train Cactus Compute's Needle 3 on your own tasks, in the browser or in
- * Bun/Node, and get typed answers with probabilities, tool calls and embeddings.
+ * Hunch: post-train Cactus Compute's Needle 3 on your own tasks, in the browser (WebGPU) or
+ * in Bun/Node, and get typed answers with probabilities, tool calls and embeddings.
  *
  * ```ts
  * import { hunch, q } from "hunch";

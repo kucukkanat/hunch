@@ -52,7 +52,14 @@ On an Apple-silicon Mac, natively:
 
 A typed answer is one prompt plus a few dozen tokens, plus a few extra tokens per closed choice for scoring. Natively the GPU wins on prompts and training (a ticket-triage answer at depth 4 takes 0.3 s on the GPU, 0.5 s on the CPU); single-token generation is still launch-bound on the GPU.
 
-In the browser, the WebAssembly CPU path answers the same ticket-triage question in about 1.7 s at depth 4 and trains a batch of 8 in about 16 s. WebGPU in the browser is correct but currently slower (about 13 s per answer): every GPU dispatch goes through the JavaScript WebGPU API, and a decode step issues hundreds of small ones. It stays an opt-in (`gpu: true`) until the model runs in far fewer, larger kernels.
+In Chrome on the same Mac, depth 4:
+
+| | browser CPU (WASM) | browser WebGPU |
+|---|---|---|
+| one ticket-triage answer | 1.7 s | 2.5 s |
+| one training step (4 rows of ~350 tokens) | 11.9 s | 0.7 s |
+
+WebGPU makes training about 17 times faster in the browser, and loads in about a second. Short answers are generation-bound and cost about the same on either: each generated token is dozens of small GPU dispatches, and in the browser each dispatch goes through the JavaScript WebGPU API.
 
 ## Bundles
 

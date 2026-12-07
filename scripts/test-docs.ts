@@ -90,7 +90,22 @@ writeFileSync(
 );
 
 const env = { ...process.env, HUNCH_HOME: home, PATH: `${dirname(bin)}:${process.env.PATH}`, CARGO_TARGET_DIR: join(root, "target/docs") };
-const servers = [8787, 11434].map((port) =>
+// Teacher examples talk to Ollama's port. If something (a real Ollama) already holds it, serve the
+// stand-in on another port and point the examples there.
+const busy = async (port: number) => {
+  try {
+    await fetch(`http://localhost:${port}/`);
+    return true;
+  } catch {
+    return false;
+  }
+};
+const teacherPort = (await busy(11434)) ? 11499 : 11434;
+if (teacherPort !== 11434) {
+  console.log(`port 11434 is taken: teacher examples use a stand-in on ${teacherPort}`);
+  for (const b of all) b.code = b.code.replaceAll("localhost:11434", `localhost:${teacherPort}`);
+}
+const servers = [8787, teacherPort].map((port) =>
   Bun.spawn([bin, "serve", "needle-8", "--port", String(port)], { env, stdout: "ignore", stderr: "ignore" }),
 );
 await Bun.sleep(2500);

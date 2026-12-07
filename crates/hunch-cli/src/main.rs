@@ -89,9 +89,9 @@ enum Cmd {
         /// Task name stored in the bundle (defaults to task.json `name`)
         #[arg(long)]
         name: Option<String>,
-        #[arg(long, default_value_t = 4)]
+        #[arg(long, default_value_t = 5)]
         epochs: usize,
-        #[arg(long, default_value_t = 1e-3)]
+        #[arg(long, default_value_t = 2e-3)]
         lr: f64,
         #[arg(long, default_value_t = 8)]
         batch: usize,

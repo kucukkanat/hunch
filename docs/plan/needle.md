@@ -1,6 +1,6 @@
 # Plan: Hunch on Needle 3
 
-Status: Phases 0 to 5 done 2026-12-07 (see "Where it landed" at the end); browser WebGPU speed is the open item.
+Status: Phases 0 to 5 done 2026-12-07 (see "Where it landed" at the end).
 
 ## What Hunch becomes
 
@@ -160,8 +160,9 @@ All phases are implemented on `needle-port`; every step is parity-tested against
 
 Measured:
 
-- ticket-triage, depth 8, 320 rows x 4 epochs on Apple-silicon GPU (`hunch --gpu train`, ~5 min): validation accuracy team 1.00, severity 0.84, urgent 0.81 (zero-shot 0.60, 0.30, 0.40 on a smaller run).
-- One ticket-triage answer at depth 4: native GPU 0.30 s, native CPU 0.48 s, browser CPU (WASM) 1.67 s, browser WebGPU ~13 s.
+- ticket-triage, depth 8, 320 rows x 4 epochs at lr 1e-3 on Apple-silicon GPU (`hunch --gpu train`, ~5 min): validation accuracy team 1.00, severity 0.84, urgent 0.81. With 160 rows, lr 1e-3 barely moves (team 0.55); lr 2e-3 x 6 epochs reaches team 0.97, severity 0.94, urgent 0.91 in 3.4 min, so the defaults are now lr 2e-3, 5 epochs.
+- In Chrome on WebGPU, the playground's full flow (needle-8, 160 rows: baseline, 48 steps, evaluation) runs in 5 minutes, ~2.9 s per step of 8 rows.
+- One ticket-triage answer at depth 4: native GPU 0.30 s, native CPU 0.48 s, browser CPU (WASM) 1.67 s, browser WebGPU 2.5 s. One training step (4 rows): browser WebGPU 0.7 s, browser CPU 11.9 s.
 
 Decisions made on the way:
 
@@ -171,12 +172,14 @@ Decisions made on the way:
 - **Shapes are bucketed to powers of two** (prompts, KV capacity, training sequences) so GPU kernels compile once per shape.
 - **Autotune is native-only** (browsers cannot time kernels); **WebGPU needs `subgroups`** (CubeCL's kernels use them).
 
-### Open: browser WebGPU speed
+### Browser WebGPU speed (fixed)
 
-Browser WebGPU is correct but slower than the browser's CPU path: a decode step costs ~185 ms in Chrome against ~4 ms natively on the same GPU, and a training step is minutes. Raising tasks per submission (`tasks_max` 32 -> 1024) and turning fusion off did not help (fusion off is worse), so the cost is per dispatch: each of the hundreds of small kernels per step crosses the JavaScript WebGPU API with fresh bind groups. Until that is fixed the SDK and playground default to the CPU and offer WebGPU as an experimental opt-in.
+Browser WebGPU first came out slower than the browser's CPU path (~185 ms per decode step against ~4 ms natively). Profiling with the JS Self-Profiling API showed why:
 
-Next:
+1. **Static constructors re-ran on every export call.** CubeCL registers its IR through `inventory`, so the module has static constructors; the linker then wrapped every export (3,930 `command_export` wrappers) to re-run *all* of them, and wgpu calls an exported table allocator several times per bind group. Fix: export `__wasm_call_ctors` (`.cargo/config.toml`) so nothing is wrapped, and call it once from `#[wasm_bindgen(start)]`. Readback went from 22 ms to 0.4 ms; a `[1,768]x[768,768]` matmul from 13 ms to 0.6 ms.
+2. **Burn's untuned matmul.** Browsers cannot autotune, and Burn's fallback is slow for Needle's shapes. `matmul.rs` adds a GEMV (few rows) and 16x16 tiled kernel with an autodiff backward; it is used for every matmul on browser GPUs (`HUNCH_MATMUL=custom` forces it natively for testing; parity and training tests pass with it).
+3. **Fusion bookkeeping** dominated after that, so the browser build runs without fusion (35 ms vs 42 ms per step).
 
-1. Whole-layer kernels for decode (one or two dispatches per layer: norms, q/k/v, RoPE, attention over the cache, MLP, lane mix).
-2. Measure dispatch versus readback cost in Chrome directly (timestamp queries where available).
-3. Then revisit training: the backward pass multiplies dispatches; batching rows into one sequence-padded batch would cut them by the batch size.
+Chrome, Apple-silicon Mac, depth 4: one ticket-triage answer 2.5 s on WebGPU (1.7 s on the browser CPU); one training step of 4 rows 0.7 s on WebGPU against 11.9 s on the browser CPU, with identical losses. WebGPU is the browser default again.
+
+Next for speed: generation is now dispatch-bound (~35 ms per token, dozens of small kernels per layer). Whole-layer decode kernels would cut that several-fold; batching rows into one padded batch would cut training dispatches by the batch size.

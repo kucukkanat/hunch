@@ -1,6 +1,6 @@
 # Training
 
-Training post-trains Needle on your task: labeled rows become `answer` tool calls, and a LoRA adapter learns them. It runs in the browser (WebAssembly, with WebGPU as an experimental option), in Bun and Node, or natively on the GPU or CPU.
+Training post-trains Needle on your task: labeled rows become `answer` tool calls, and a LoRA adapter learns them. It runs in the browser on WebGPU, in Bun and Node, or natively on the GPU or CPU.
 
 ```ts
 import { hunch } from "hunch";
@@ -44,8 +44,8 @@ Rows missing a question are skipped (`report.skipped`). Soft labels train on the
 
 | option | default | |
 |---|---|---|
-| `epochs` | 4 | passes over the data |
-| `lr` | 1e-3 | peak learning rate |
+| `epochs` | 5 | passes over the data |
+| `lr` | 2e-3 | peak learning rate |
 | `batchSize` | 8 | rows per optimizer step |
 | `validation` | 0.2 | held-out fraction |
 | `rank` | 16 | LoRA rank (alpha is twice the rank) |
@@ -55,7 +55,7 @@ Rows missing a question are skipped (`report.skipped`). Soft labels train on the
 
 ## How much data, how long
 
-On the sample ticket-triage task at depth 8, 320 rows for 4 epochs (160 steps) reach 1.00 accuracy on the team, 0.84 on severity and 0.81 on urgency, from 0.60, 0.30 and 0.40 zero-shot. That takes about 5 minutes on an Apple-silicon GPU through the CLI (`hunch --gpu train`), about 4 times longer on its CPU. In the browser, a step of 8 rows at depth 4 takes about 16 s on the CPU path: small models and a few epochs train in minutes in a tab.
+On the sample ticket-triage task at depth 8, 160 rows (128 trained, 32 held out) for 6 epochs at lr 2e-3 reach 0.97 accuracy on the team, 0.94 on severity and 0.91 on urgency, from roughly 0.6, 0.4 and 0.5 zero-shot. That takes about 3.5 minutes on an Apple-silicon GPU through the CLI (`hunch --gpu train`), about 4 times longer on its CPU. With few rows the learning rate matters most: at 1e-3 the same data barely moves. In Chrome on WebGPU, a step of 4 rows at depth 4 takes about 0.7 s (about 12 s on the browser's CPU path), and the playground trains needle-8 on 160 rows (about 2.9 s per step of 8 rows) in a few minutes.
 
 A model holds one trained task: training again replaces the adapter. Train on all your questions at once.
 

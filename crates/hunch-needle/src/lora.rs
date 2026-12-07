@@ -67,14 +67,21 @@ impl Adapter {
     }
 
     /// Host copy: `(name, shape, data)` per tensor, named `layers.{l}.{target}.{a|b}`.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn export(&self) -> Vec<(String, Vec<usize>, Vec<f32>)> {
+        pollster::block_on(self.export_async())
+    }
+
+    /// Host copy, reading back asynchronously (required on WebGPU in the browser).
+    pub async fn export_async(&self) -> Vec<(String, Vec<usize>, Vec<f32>)> {
         let mut out = Vec::new();
         for (l, lora) in &self.layers {
             for (i, t) in TARGETS.iter().enumerate() {
                 for (ab, x) in [("a", &lora.a[i]), ("b", &lora.b[i])] {
                     let x = x.clone().inner();
                     let shape = x.dims().to_vec();
-                    out.push((format!("layers.{l}.{t}.{ab}"), shape, x.into_data().convert::<f32>().try_to_vec::<f32>().unwrap()));
+                    let data = x.into_data_async().await.expect("read adapter").convert::<f32>().try_to_vec::<f32>().unwrap();
+                    out.push((format!("layers.{l}.{t}.{ab}"), shape, data));
                 }
             }
         }

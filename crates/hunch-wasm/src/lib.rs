@@ -239,3 +239,54 @@ extern "C" {
     #[wasm_bindgen(js_namespace = console, js_name = error)]
     fn web_sys_console_error(s: &str);
 }
+
+/// Diagnostics: time `ops` small element-wise ops plus one readback, `reads` times, on WebGPU.
+/// Returns JSON `{ops_ms, read_ms, matmul_ms}` averaged per iteration.
+#[wasm_bindgen(js_name = benchGpu)]
+pub async fn bench_gpu(ops: u32, reads: u32) -> Result<String, JsError> {
+    use burn::prelude::*;
+    let dev = webgpu_device().await.map_err(|e| JsError::new(&e))?;
+    let x: Tensor<2> = Tensor::ones([1, 768], &dev);
+    let w: Tensor<2> = Tensor::ones([768, 768], &dev);
+    let read = |t: Tensor<2>| async move { t.into_data_async().await.map(|_| ()) };
+    // Warm up.
+    read(x.clone().add_scalar(1.0)).await.ok();
+    read(x.clone().matmul(w.clone())).await.ok();
+    let t0 = js_sys::Date::now();
+    for _ in 0..reads {
+        read(x.clone().add_scalar(1.0)).await.ok();
+    }
+    let read_ms = (js_sys::Date::now() - t0) / reads as f64;
+    let t0 = js_sys::Date::now();
+    for _ in 0..reads {
+        let mut y = x.clone();
+        for i in 0..ops {
+            y = y.mul_scalar(1.0001).add_scalar(i as f32 * 1e-6).exp().log();
+        }
+        read(y).await.ok();
+    }
+    let ops_ms = (js_sys::Date::now() - t0) / reads as f64;
+    let t0 = js_sys::Date::now();
+    for _ in 0..reads {
+        let mut y = x.clone();
+        for _ in 0..ops {
+            y = y.matmul(w.clone()).div_scalar(768.0);
+        }
+        read(y).await.ok();
+    }
+    let matmul_ms = (js_sys::Date::now() - t0) / reads as f64;
+    Ok(format!(r#"{{"read_ms":{read_ms},"ops_ms":{ops_ms},"matmul_ms":{matmul_ms}}}"#))
+}
+
+extern "C" {
+    /// Linker-generated: runs static constructors (CubeCL registers its IR through `inventory`).
+    fn __wasm_call_ctors();
+}
+
+/// Run the static constructors once. The build exports `__wasm_call_ctors` (see
+/// `.cargo/config.toml`) so the linker does not wrap every export to re-run them: that wrapping
+/// made each GPU dispatch re-run thousands of registrations.
+#[wasm_bindgen(start)]
+fn start() {
+    unsafe { __wasm_call_ctors() }
+}

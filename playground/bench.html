@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>hunch gpu bench</title>
+<pre id="out">running…</pre>
+<script type="module">
+  import init, { benchGpu } from "../packages/hunch/wasm/hunch.js";
+  await init();
+  const out = document.getElementById("out");
+  await benchGpu(10, 3);
+  const p = new Profiler({ sampleInterval: 1, maxBufferSize: 100000 });
+  out.textContent += `\nops=100: ${await benchGpu(100, 5)}`;
+  const trace = await p.stop();
+  const self = new Map(), total = new Map();
+  const name = (f) => trace.frames[f]?.name || `?${f}`;
+  for (const s of trace.samples) {
+    if (s.stackId === undefined) continue;
+    let st = trace.stacks[s.stackId];
+    self.set(name(st.frameId), (self.get(name(st.frameId)) ?? 0) + 1);
+    const seen = new Set();
+    while (st) { const n = name(st.frameId); if (!seen.has(n)) { total.set(n, (total.get(n) ?? 0) + 1); seen.add(n); } st = st.parentId === undefined ? null : trace.stacks[st.parentId]; }
+  }
+  const top = (m) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => `${v}\t${k.slice(0, 140)}`).join("\n");
+  out.textContent += `\nsamples ${trace.samples.length}\n-- self --\n${top(self)}\n-- total --\n${top(total)}`;
+  window.__done = true;
+</script>

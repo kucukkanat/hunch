@@ -1,10 +1,10 @@
 # Hunch
 
-Post-train your own version of [Needle 3](https://cactuscompute.com/needle), Cactus Compute's small tool-calling model, on your tasks, in the browser or natively on the GPU, and run it anywhere.
+Post-train your own version of [Needle 3](https://cactuscompute.com/needle), Cactus Compute's small tool-calling model, on your tasks, in the browser on WebGPU or natively, and run it anywhere.
 
 - **Typed answers with probabilities.** Ask yes/no (`noul`), pick-one (`choice`), rate-on-a-scale (`score`) and extract-the-entities (`spans`) questions about text or JSON. Decoding is constrained to your schema and every closed choice is scored by the model, so answers always parse and come with calibrated probabilities. Same JSON as TypeSafe's Jev.
 - **Tool calls and embeddings.** Needle's native tool calling (OpenAI- and Anthropic-compatible) and 3072-d text embeddings.
-- **Train in the tab.** LoRA post-training in the browser (WebAssembly; WebGPU experimental), or on Metal / Vulkan / CUDA / CPU natively. A few hundred labeled rows, or rows an LLM writes for you.
+- **Train in the tab.** LoRA post-training on WebGPU in the browser (about 17x faster than the browser's CPU path), or on Metal / Vulkan / CUDA / CPU natively. A few hundred labeled rows, or rows an LLM writes for you.
 - **Small.** Use 2 to 20 of Needle's layers: 15 MB at depth 4, 63 MB at depth 20 (Cactus Quants, 4-bit).
 - **A faithful port.** Needle 3 reimplemented in Rust on [Burn](https://burn.dev), matching Cactus's JAX reference to ~1e-6 at every layer, with custom CubeCL kernels for the GPU.
 - **Offline by design.** No telemetry, no downloads at runtime, localhost-only server.
@@ -57,7 +57,7 @@ hunch serve triage.hunch   # http://127.0.0.1:8787: /v1/decisions, /v1/tools, /v
 | `crates/hunch-cli` | `hunch` CLI: download, import, decide, call, embed, train, eval, distill, generate, serve |
 | `crates/hunch-wasm` | WebAssembly bindings (async, WebGPU) |
 | `packages/hunch` | TypeScript SDK (browser, Bun, Node) |
-| `playground` | browser playground: try, label, train in the tab (CPU, or WebGPU experimentally), compare zero-shot vs trained |
+| `playground` | browser playground: try, label, train on WebGPU in the tab, compare zero-shot vs trained |
 | `datasets` | four synthetic sample datasets and their generator |
 | `docs` | documentation site; `docs/plan/needle.md` records the port |
 | `scripts/needle-ref` | golden-file generators from Cactus's reference (parity tests) |
@@ -76,7 +76,7 @@ cd playground && bun install && bun run dev
 ## Status and limits
 
 - English-centric (Needle's tokenizer and data); 8k-token context.
-- Browser WebGPU is experimental and opt-in: correct (Chrome and Edge with the `subgroups` feature), but slower than the browser's CPU path today, because each of the hundreds of small GPU dispatches per step goes through the JavaScript WebGPU API. Fusing each layer into a few kernels is the next performance project.
+- Browser WebGPU needs the `subgroups` feature (Chrome and Edge 128+); other browsers fall back to the CPU. Generation is dispatch-bound in the browser: short answers cost about the same on WebGPU as on the CPU.
 - On the GPU, single-token generation is still launch-bound: natively the CPU generates faster, the GPU wins on prompts and training.
 - One trained task (adapter) per model; training again replaces it.
 - Needle's own confidence head is not used: Hunch's probabilities come from scoring options with the language model, which stays valid after fine-tuning.

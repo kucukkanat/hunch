@@ -38,7 +38,7 @@ Names like `needle-8` resolve to `$HUNCH_HOME/needle-8.hunch` (default `~/.cache
 bun add https://kucukkanat.com/hunch/hunch.tgz
 ```
 
-The package carries the WebAssembly engine and runs on the CPU in the browser, Bun and Node. WebGPU is available as an experimental opt-in (`hunch.load(bytes, { gpu: true })`, Chrome and Edge with the `subgroups` feature): it is correct, but in today's browsers the CPU path is faster (see [models](./models#speed)).
+The package carries the WebAssembly engine. In the browser it runs on WebGPU where the browser supports it (Chrome and Edge, with the `subgroups` feature) and on the CPU otherwise; in Bun and Node it runs on the CPU. Pass `{ gpu: false }` to `hunch.load` to force the CPU.
 
 ## Rust
 

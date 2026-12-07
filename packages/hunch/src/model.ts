@@ -17,9 +17,9 @@ import {
 export interface TrainOptions {
   /** `lora` (default and only): train a LoRA adapter on Needle's attention projections. */
   method?: "lora";
-  /** Passes over the data (default 4). */
+  /** Passes over the data (default 5). */
   epochs?: number;
-  /** Peak learning rate (default 1e-3), with warmup and cosine decay. */
+  /** Peak learning rate (default 2e-3), with warmup and cosine decay. */
   lr?: number;
   /** Examples per optimizer step (default 8). */
   batchSize?: number;
@@ -55,8 +55,8 @@ export interface CallOptions {
 
 export interface LoadOptions {
   /**
-   * Run on WebGPU (experimental, default false). It works, but in today's browsers every GPU
-   * dispatch is costly and the CPU path answers and trains faster; Bun/Node always use the CPU.
+   * Run on WebGPU when the browser supports it (default true; Bun/Node use the CPU). Training is
+   * about 17x faster than the browser's CPU path; short answers are about as fast.
    */
   gpu?: boolean;
 }
@@ -131,8 +131,8 @@ export class Model {
   async trainInPlace(task: string, questions: Questions, examples: Example[], opts: TrainOptions = {}): Promise<TrainReport> {
     const o = {
       method: opts.method ?? "lora",
-      epochs: opts.epochs ?? 4,
-      lr: opts.lr ?? 1e-3,
+      epochs: opts.epochs ?? 5,
+      lr: opts.lr ?? 2e-3,
       batch_size: opts.batchSize ?? 8,
       validation: opts.validation ?? 0.2,
       seed: opts.seed ?? 42,
@@ -214,7 +214,7 @@ export async function load(source: ModelSource, opts: LoadOptions = {}): Promise
   } else {
     bytes = source instanceof Uint8Array ? source : new Uint8Array(source);
   }
-  const gpu = !!opts.gpu && (await webgpuSupported());
+  const gpu = (opts.gpu ?? true) && (await webgpuSupported());
   try {
     return new Model(await WasmModel.load(bytes, gpu));
   } catch (e) {

@@ -1,5 +1,6 @@
 # HTTP server
 
+<!-- docs-test: skip long-running server -->
 ```sh
 hunch serve needle-8 --port 8787          # add --gpu to run on the GPU
 ```
@@ -19,9 +20,9 @@ The server binds to `127.0.0.1` only. Every route takes and returns JSON; errors
 ## `POST /v1/decisions`
 
 ```sh
-hunch serve needle-8 --port 8787 &
+hunch serve needle-8 --port 8788 &
 sleep 3
-curl -s localhost:8787/v1/decisions -d '{
+curl -s localhost:8788/v1/decisions -d '{
   "state": {"subject": "Charged twice", "body": "Ana here, my card was charged twice"},
   "questions": {
     "urgent": {"type": "noul", "instructions": "Does this need a reply within the hour?"},
@@ -37,9 +38,9 @@ Request fields: `state` (any JSON), `questions` ([format](../guide/questions)), 
 ## `POST /v1/tools`
 
 ```sh
-hunch serve needle-8 --port 8787 &
+hunch serve needle-8 --port 8788 &
 sleep 3
-curl -s localhost:8787/v1/tools -d '{
+curl -s localhost:8788/v1/tools -d '{
   "query": "Weather in Lagos?",
   "tools": [{"name": "get_weather", "parameters": {"type": "object", "properties": {"city": {"type": "string"}}, "required": ["city"]}}]
 }'
@@ -54,9 +55,9 @@ Request: `query`, `tools` (OpenAI-style definitions), optional `system`, `think`
 - With `response_format: {"type": "json_schema", "json_schema": {"name", "schema"}}`: the schema becomes one required call and its arguments come back as `message.content`.
 
 ```sh
-hunch serve needle-8 --port 8787 &
+hunch serve needle-8 --port 8788 &
 sleep 3
-curl -s localhost:8787/v1/chat/completions -d '{
+curl -s localhost:8788/v1/chat/completions -d '{
   "messages": [{"role": "user", "content": "Lumen Cloud GmbH billed us 40 EUR"}],
   "response_format": {"type": "json_schema", "json_schema": {"name": "invoice", "schema": {
     "type": "object", "properties": {"vendor": {"type": "string"}, "currency": {"type": "string", "enum": ["EUR", "USD"]}},

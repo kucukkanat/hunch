@@ -31,7 +31,46 @@ fn row(dev: &Device, data: &[f32]) -> Tensor<1> {
 fn linear(x: Tensor<3>, w: &Tensor<2>) -> Tensor<3> {
     let [b, t, i] = x.dims();
     let o = w.dims()[1];
-    x.reshape([b * t, i]).matmul(w.clone()).reshape([b, t, o])
+    mm2(x.reshape([b * t, i]), w.clone()).reshape([b, t, o])
+}
+
+/// Whether to use Hunch's matmul kernel for tensors on this device (see `matmul.rs`).
+#[inline]
+fn custom_mm(_d: &Device) -> bool {
+    #[cfg(feature = "wgpu")]
+    {
+        crate::matmul::enabled() && *_d != Device::flex()
+    }
+    #[cfg(not(feature = "wgpu"))]
+    false
+}
+
+/// `[B, M, K] x [B or 1, K, N]`.
+fn mm3(a: Tensor<3>, b: Tensor<3>) -> Tensor<3> {
+    #[cfg(feature = "wgpu")]
+    if custom_mm(&a.device()) && (b.dims()[0] == a.dims()[0] || b.dims()[0] == 1) {
+        return crate::matmul::bmm(a, b);
+    }
+    a.matmul(b)
+}
+
+fn mm2(a: Tensor<2>, b: Tensor<2>) -> Tensor<2> {
+    if !custom_mm(&a.device()) {
+        return a.matmul(b);
+    }
+    let [m, _] = a.dims();
+    let n = b.dims()[1];
+    mm3(a.unsqueeze::<3>(), b.unsqueeze::<3>()).reshape([m, n])
+}
+
+/// 4-D matmul with matching (or unit) leading dims, merged into one batch.
+fn mm4(a: Tensor<4>, b: Tensor<4>) -> Tensor<4> {
+    let [a0, a1, m, k] = a.dims();
+    let [b0, b1, _, n] = b.dims();
+    if !custom_mm(&a.device()) || (a0, a1) != (b0, b1) {
+        return a.matmul(b);
+    }
+    mm3(a.reshape([a0 * a1, m, k]), b.reshape([b0 * b1, k, n])).reshape([a0, a1, m, n])
 }
 
 /// Zero-centred RMSNorm: `(1 + scale) * x / rms(x)` over the last axis.
@@ -223,6 +262,11 @@ impl Needle {
         let scalar = |n: &str, l: usize| -> Result<f32> { Ok(g(n)?.data[l]) };
 
         let fused = cfg!(feature = "wgpu") && *device != Device::flex() && cfg.mhc_lanes == 4 && gpu_shapes_ok(&cfg);
+        // Browsers cannot autotune Burn's matmul and its fallback is slow there: use ours.
+        #[cfg(feature = "wgpu")]
+        if *device != Device::flex() && (cfg!(target_arch = "wasm32") || std::env::var("HUNCH_MATMUL").as_deref() == Ok("custom")) {
+            crate::matmul::set_enabled(true);
+        }
         let mut layers = Vec::with_capacity(cfg.num_layers);
         for l in 0..cfg.num_layers {
             let a = |n: &str| at(&format!("{s}/self_attn/{n}"), l);
@@ -402,16 +446,16 @@ impl Needle {
             .collect();
         let cells = Tensor::cat(cells, 0);
         let scale = (d as f32).sqrt();
-        let mut scores = probes.matmul(cells.clone().swap_dims(1, 2)).div_scalar(scale); // [l1, k, T]
+        let mut scores = mm3(probes, cells.clone().swap_dims(1, 2)).div_scalar(scale); // [l1, k, T]
         if let Some(keep) = keep {
             let bias: Vec<f32> = keep.iter().map(|&x| if x > 0.0 { 0.0 } else { MASKED }).collect();
             scores = scores + Tensor::<1>::from_data(TensorData::new(bias, [t]), dev).unsqueeze::<3>();
         }
-        let r = softmax(scores, 2).matmul(cells); // [l1, k, d]
+        let r = mm3(softmax(scores, 2), cells); // [l1, k, d]
         let r = rms_unit(r) * gain;
         let r = r.reshape([l1 * k, d]);
-        let u = query.matmul(r.clone().transpose()).div_scalar(scale) + row_bias; // [q, l1*k]
-        softmax(u, 1).matmul(r).reshape([q * d])
+        let u = mm2(query, r.clone().transpose()).div_scalar(scale) + row_bias; // [q, l1*k]
+        mm2(softmax(u, 1), r).reshape([q * d])
     }
 
     /// Empty decode state for up to `capacity` tokens at the given depth.
@@ -536,7 +580,7 @@ impl Needle {
         let logits = match out {
             Output::Last => {
                 let last = Pack::get::<3>(&fbuf, last_slot.as_ref().unwrap());
-                linear(last.matmul(h.clone()), &self.embedding_t)
+                linear(mm3(last, h.clone()), &self.embedding_t)
             }
             Output::All | Output::Trace => linear(h.clone(), &self.embedding_t),
         };
@@ -584,7 +628,7 @@ impl Needle {
             .reshape([b, t, n, c]);
         }
         let hres = sinkhorn(res);
-        hres.matmul(stream) + hpost.unsqueeze_dim::<4>(3) * y.unsqueeze_dim::<4>(2)
+        mm4(hres, stream) + hpost.unsqueeze_dim::<4>(3) * y.unsqueeze_dim::<4>(2)
     }
 
     fn block(&self, layer: &Layer, mut x: Tensor<3>, engram: Option<(&Tensor<3>, &Tensor<3>)>, ctx: AttnCtx) -> Tensor<3> {
@@ -646,8 +690,8 @@ impl Needle {
                 *vc = v;
             }
             Some((p, keep)) => {
-                *kc = kc.clone() * keep.clone() + p.clone().matmul(k);
-                *vc = vc.clone() * keep.clone() + p.clone().matmul(v);
+                *kc = kc.clone() * keep.clone() + mm4(p.clone(), k);
+                *vc = vc.clone() * keep.clone() + mm4(p.clone(), v);
             }
         }
 
@@ -668,8 +712,8 @@ impl Needle {
             let out = out.reshape([b, h, t, vd]).swap_dims(1, 2).reshape([b, t, h * vd]) * sigmoid(gate);
             return self.out_proj(a, out, lora);
         }
-        let scores = q.matmul(kc.clone().swap_dims(2, 3)).div_scalar((qk as f32).sqrt()) + ctx.mask.clone();
-        let out = softmax(scores, 3).matmul(vc.clone()).reshape([b, h, t, vd]);
+        let scores = mm4(q, kc.clone().swap_dims(2, 3)).div_scalar((qk as f32).sqrt()) + ctx.mask.clone();
+        let out = mm4(softmax(scores, 3), vc.clone()).reshape([b, h, t, vd]);
         let out = out.swap_dims(1, 2).reshape([b, t, h * vd]) * sigmoid(gate);
         self.out_proj(a, out, lora)
     }
@@ -710,7 +754,7 @@ impl Needle {
         let [b, t, d] = x.dims();
         let n = self.config.hada_width();
         let x = x.reshape([b * t, d]);
-        let cond = softmax(x.clone().matmul(m.cond_v.clone()), 1).matmul(m.cond_u.clone()).add_scalar(1.0);
+        let cond = mm2(softmax(mm2(x.clone(), m.cond_v.clone()), 1), m.cond_u.clone()).add_scalar(1.0);
         #[cfg(feature = "wgpu")]
         if let Some((vecs, mats)) = m.packed.as_ref().filter(|_| self.use_fused()) {
             return crate::kernels::hadamard_mlp(x, cond, vecs, mats, &self.perms_f).reshape([b, t, d]);
@@ -779,8 +823,8 @@ fn apply_rope(x: Tensor<4>, (cos, sin): (&Tensor<4>, &Tensor<4>)) -> Tensor<4> {
 fn kron_apply(z: Tensor<2>, (a, b): &(Tensor<2>, Tensor<2>)) -> Tensor<2> {
     let n = z.dims()[0];
     let (sa, sb) = (a.dims()[0], b.dims()[0]);
-    let zb = z.reshape([n * sa, sb]).matmul(b.clone()).reshape([n, sa, sb]);
-    let out = zb.swap_dims(1, 2).reshape([n * sb, sa]).matmul(a.clone()).reshape([n, sb, sa]);
+    let zb = mm2(z.reshape([n * sa, sb]), b.clone()).reshape([n, sa, sb]);
+    let out = mm2(zb.swap_dims(1, 2).reshape([n * sb, sa]), a.clone()).reshape([n, sb, sa]);
     out.swap_dims(1, 2).reshape([n, sa * sb])
 }
 
@@ -893,7 +937,7 @@ fn conv_with_tail(x: Tensor<3>, tail: &mut Tensor<3>, taps: &Tensor<2>, dilation
     let pad = (n - 1) * dilation;
     let xp = Tensor::cat(vec![tail.clone(), x], 1);
     if let Some(r) = rows {
-        *tail = r.clone().matmul(xp.clone());
+        *tail = mm3(r.clone(), xp.clone());
     }
     (0..n)
         .map(|j| xp.clone().narrow(1, pad - j * dilation, t) * taps.clone().narrow(0, j, 1).reshape([1, 1, c]))

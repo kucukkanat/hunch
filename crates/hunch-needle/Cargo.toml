@@ -22,7 +22,7 @@ js-sys = "0.3"
 
 [features]
 default = []
-wgpu = ["burn/wgpu", "burn/extension", "dep:burn-cubecl", "dep:cubecl"]
+wgpu = ["burn/wgpu", "burn/extension", "burn/autodiff", "dep:burn-cubecl", "dep:cubecl"]
 # Operation fusion (fewer, larger GPU kernels). Native builds want it; see docs/plan/needle.md for the browser.
 fusion = ["burn/fusion", "burn-cubecl?/fusion"]
 # Kernel autotuning needs GPU timestamps; browsers cannot provide them, so it is native-only.
