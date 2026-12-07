@@ -203,3 +203,11 @@ fn embed_cpu() {
 fn embed_wgpu() {
     check_embed(Device::wgpu(Default::default()));
 }
+
+#[test]
+fn builtin_perms_match_reference() {
+    let Some(consts) = golden("consts") else { return };
+    let want: Vec<u16> = consts.tensors["hada_perm1"].data.iter().chain(&consts.tensors["hada_perm2"].data).map(|&x| x as u16).collect();
+    let got: Vec<u16> = include_bytes!("../src/hada_perms.bin").chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect();
+    assert_eq!(got, want);
+}

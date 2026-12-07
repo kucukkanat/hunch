@@ -165,6 +165,7 @@ pub enum Output {
 }
 
 /// Decode state for one sequence: a fixed-capacity KV cache plus the causal-conv tails.
+#[derive(Clone)]
 pub struct State {
     pub capacity: usize,
     /// Tokens consumed so far.
@@ -193,7 +194,18 @@ const PAD_ID: u32 = 0;
 const FUSED_ATTN_MAX_ROWS: usize = 16;
 const ENGRAM_DILATION: usize = 3;
 
+/// The Hadamard MLP's two fixed permutations (numpy `RandomState(11)` / `RandomState(13)`
+/// `.permutation(1024)` in the reference), as little-endian u16.
+const HADA_PERMS: &[u8] = include_bytes!("hada_perms.bin");
+
 impl Needle {
+    /// Load from a checkpoint using the built-in Hadamard permutations.
+    pub fn from_checkpoint(ck: &Checkpoint, device: &Device) -> Result<Self> {
+        let all: Vec<i32> = HADA_PERMS.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]]) as i32).collect();
+        let (p1, p2) = all.split_at(all.len() / 2);
+        Self::load(ck, (p1, p2), device)
+    }
+
     /// `perms` are the two Hadamard MLP permutations (numpy `RandomState(11/13).permutation(n)`).
     pub fn load(ck: &Checkpoint, perms: (&[i32], &[i32]), device: &Device) -> Result<Self> {
         let cfg = ck.config.clone();

@@ -5,6 +5,8 @@
 
 pub mod config;
 pub mod error;
+pub mod generate;
+pub mod grammar;
 #[cfg(feature = "wgpu")]
 pub mod kernels;
 pub mod model;
