@@ -1,0 +1,40 @@
+/* ---------- field roles: the object (tree) view ---------- */
+
+/* hunch keywords: dark, plain, clearly not a text box */
+.jt .jn-key.r-fixed { display: inline-flex; align-items: center; gap: 3px; color: var(--role-fixed); font-weight: 600; line-height: 22px; padding: 0 4px; border-radius: 3px; cursor: default; }
+.jt span.jn-key.r-fixed:focus-visible { outline: 1.5px solid var(--cobalt); outline-offset: 1px; }
+.jn-lock {
+  width: 8px; height: 9px; flex: none; opacity: .35; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 9'%3E%3Cpath d='M2 4V2.6a2 2 0 0 1 4 0V4h.5a.5.5 0 0 1 .5.5v4a.5.5 0 0 1-.5.5h-5A.5.5 0 0 1 1 8.5v-4a.5.5 0 0 1 .5-.5zm1 0h2V2.6a1 1 0 0 0-2 0z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 9'%3E%3Cpath d='M2 4V2.6a2 2 0 0 1 4 0V4h.5a.5.5 0 0 1 .5.5v4a.5.5 0 0 1-.5.5h-5A.5.5 0 0 1 1 8.5v-4a.5.5 0 0 1 .5-.5zm1 0h2V2.6a1 1 0 0 0-2 0z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.jn-line:hover .jn-lock, .jn-key.r-fixed:focus .jn-lock { opacity: .6; }
+
+/* your names: one color everywhere, dotted underline = "must match elsewhere" */
+.jt .r-name { color: var(--role-name); text-decoration: underline dotted color-mix(in srgb, var(--role-name) 55%, transparent); text-underline-offset: 3px; }
+.jt input.jn-enum.r-name.unknown { text-decoration: wavy underline var(--j-warn); }
+
+/* your content: keys inside state, free text */
+.jt .jn-key.r-content { color: var(--role-content); }
+
+/* the question type: a choice, not free text */
+.jt .jn-qtype { font: inherit; line-height: 20px; height: 22px; color: var(--cobalt); border: 1px solid transparent; border-radius: 3px; background: transparent; padding: 0 2px; cursor: pointer; }
+.jt .jn-qtype:hover { border-color: var(--line); background: var(--sheet); }
+.jt .jn-qtype:focus { border-color: var(--cobalt); background: var(--sheet); outline: none; }
+
+/* required keys can't be removed */
+.jn-act .jn-del.locked { opacity: .35; cursor: not-allowed; }
+.jn-act .jn-del.locked:hover { color: var(--ink-3); border-color: transparent; background: none; }
+
+/* a required key that is missing: where it would be, one click away */
+.jn-ghost { display: flex; align-items: center; gap: 6px; margin: 1px 0; padding: 0 6px 0 21px; min-height: 24px; width: 100%; text-align: left; border: 1px dashed var(--line); border-radius: 4px; background: none; color: var(--ink-3); font: 12.5px var(--mono); cursor: pointer; }
+.jn-ghost code { font: 600 12.5px var(--mono); color: var(--role-fixed); opacity: .7; }
+.jn-ghost small { font: 11px var(--sans); color: var(--bad); }
+.jn-ghost:hover, .jn-ghost:focus-visible { border-color: var(--cobalt); color: var(--cobalt); background: var(--cobalt-soft); outline: none; }
+.jn-ghost:hover code { opacity: 1; }
+
+/* "+ Add field" as a menu of the keys hunch allows here */
+select.jn-add-menu { appearance: none; -webkit-appearance: none; max-width: 16ch; height: auto; }
+select.jn-add-menu:hover { text-decoration: underline; }
+select.jn-add-menu:focus-visible { outline: 1.5px solid var(--cobalt); outline-offset: 2px; border-radius: 2px; }
+select.jn-add-menu option { color: var(--ink); font: 12.5px var(--sans); }
