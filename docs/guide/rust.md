@@ -10,9 +10,11 @@ edition = "2021"
 
 [dependencies]
 hunch-core = { git = "https://github.com/kucukkanat/hunch" }
+# GPU support (Metal, Vulkan, DirectX through wgpu):
+# hunch-core = { git = "https://github.com/kucukkanat/hunch", features = ["wgpu", "autotune"] }
 ```
 
-Run with `cargo run --release`. `Model::load("hunch-small")` reads `~/.cache/hunch/hunch-small.hunch` (see [Install](./install)); pass a path to load any other file.
+Run with `cargo run --release`. `Model::load("needle-8")` reads `~/.cache/hunch/needle-8.hunch` (see [Install](./install)); pass a path to load any other file.
 
 ## Typed tasks: `#[derive(Task)]` and `#[derive(Choice)]`
 
@@ -44,7 +46,7 @@ struct Triage {
 }
 
 fn main() -> hunch_core::Result<()> {
-    let model = Model::load("hunch-small")?;
+    let model = Model::load("needle-8")?;
     let state = json!({
         "subject": "Card declined",
         "body": "Hi, Ana here. My card is declined every time and I cannot finish my order."
@@ -77,129 +79,80 @@ Attribute reference:
 | `#[spans("…", label = "…", …)]` | one `label = "description"` per entity type, optional `threshold = 0.4` |
 | `#[name = "…"]` on a variant | override the snake_case option name |
 
-The task's name is the struct name in snake_case (`Triage` → `"triage"`), which is how trained heads are matched. `a.warnings` carries `ZERO_SHOT_FALLBACK`, `NO_SPAN_HEAD` and `TRUNCATED`.
+`a.warnings` carries `ZERO_SHOT_FALLBACK` for questions outside the trained task.
 
-## Untyped requests: `decide` and `decide_batch`
-
-For questions that come from config or a database. The request is Jev's JSON.
+## Raw requests, tool calls and embeddings
 
 ```rust
-use hunch_core::serde_json::{self, json};
-use hunch_core::{DecisionRequest, Model};
+use hunch_core::{serde_json::json, DecisionRequest, Model, ToolRequest};
 
 fn main() -> hunch_core::Result<()> {
-    let model = Model::load("hunch-small")?;
-    let req: DecisionRequest = serde_json::from_value(json!({
+    let model = Model::load("needle-8")?;
+
+    let req: DecisionRequest = hunch_core::serde_json::from_value(json!({
         "state": "Where is my parcel? Tracking has not moved in a week.",
-        "questions": {
-            "team": { "type": "choice", "instructions": "Which team?",
-                      "criteria": { "payments": "Charges and refunds", "shipping": "Parcels and delivery" } }
-        }
+        "questions": {"team": {"type": "choice", "instructions": "Which team?",
+            "criteria": {"payments": "Charges and refunds", "shipping": "Parcels and delivery"}}}
     }))?;
+    println!("{}", model.decide(&req)?.answers["team"]);
 
-    let res = model.decide(&req)?;
-    println!("{}", serde_json::to_string_pretty(&res)?);
+    let call = model.call_tools(&ToolRequest {
+        query: "Weather in Oslo in celsius?".into(),
+        tools: vec![json!({"name": "get_weather", "parameters": {"type": "object",
+            "properties": {"city": {"type": "string"}, "unit": {"type": "string", "enum": ["celsius", "fahrenheit"]}},
+            "required": ["city"]}})],
+        ..Default::default()
+    })?;
+    println!("{} ({})", call.calls, call.reasoning.unwrap_or_default());
 
-    // Same questions, many states: one encoder pass per batch.
-    let states = vec![json!("Charged twice"), json!("Parcel arrived crushed"), json!("Refund missing")];
-    for r in model.decide_batch(&states, &req)? {
-        println!("{}", r.answers["team"]["choice"]);
-    }
-    Ok(())
-}
-```
-
-## Errors
-
-`hunch_core::Result<T>` uses `HunchError`; `code()` returns a stable string.
-
-```rust
-use hunch_core::serde_json::{self, json};
-use hunch_core::{DecisionRequest, Model};
-
-fn main() -> hunch_core::Result<()> {
-    let model = Model::load("hunch-small")?;
-    let bad: DecisionRequest = serde_json::from_value(json!({
-        "state": "x",
-        "questions": { "t": { "type": "choice", "criteria": { "only": "one" } } }
-    }))?;
-    match model.decide(&bad) {
-        Ok(_) => println!("unexpected success"),
-        Err(e) => println!("{}: {e}", e.code()), // INVALID_CRITERIA: ... choice needs at least two options
-    }
-
-    if let Err(e) = Model::load("does-not-exist") {
-        println!("{}: {e}", e.code()); // IO_ERROR: ... model not found at ~/.cache/hunch/does-not-exist.hunch
-    }
+    let e = model.embed_texts(&["refund please".into(), "money back".into()])?;
+    println!("cosine {:.3}", e[0].iter().zip(&e[1]).map(|(a, b)| a * b).sum::<f32>());
     Ok(())
 }
 ```
 
 ## Training
 
-`train_task` trains every question of a task in place and installs it in the model; `evaluate` scores any labeled rows. This program trains on the ticket-triage sample data (downloaded with `curl`, so add nothing to `Cargo.toml`):
-
 ```rust
-use hunch_core::serde_json::{self, Map, Value};
-use hunch_core::train::{evaluate, train_task};
-use hunch_core::{Example, Model, TrainOptions};
-use std::process::Command;
-
-fn fetch(url: &str) -> String {
-    let out = Command::new("curl").args(["-fsSL", url]).output().expect("curl");
-    String::from_utf8(out.stdout).expect("utf-8")
-}
+use hunch_core::{serde_json, Example, Model, TrainOptions};
 
 fn main() -> hunch_core::Result<()> {
-    let base = "https://kucukkanat.com/hunch/playground/datasets/ticket-triage";
-    let task: Value = serde_json::from_str(&fetch(&format!("{base}/task.json")))?;
-    let questions: Map<String, Value> = task["questions"].as_object().unwrap().clone();
-    let rows: Vec<Example> = fetch(&format!("{base}/data.jsonl"))
-        .lines()
-        .map(serde_json::from_str)
-        .collect::<Result<_, _>>()?;
-    let (train, holdout) = (&rows[..300], &rows[500..]);
-
-    let mut model = Model::load("hunch-small")?;
-    let opts = TrainOptions { epochs: 30, validation: 0.2, ..Default::default() };
-    let report = train_task(&mut model, "triage", &questions, train, &opts, &mut |p| {
-        if p.question != "(encoding)" && p.epoch == p.epochs {
-            println!("{:<10} final loss {:.4}", p.question, p.loss);
-        }
+    let mut model = Model::load("needle-4")?;
+    let questions = serde_json::json!({
+        "mood": {"type": "choice", "instructions": "How does the customer feel?", "criteria": {"happy": "Pleased", "angry": "Upset"}}
+    });
+    let rows: Vec<Example> = serde_json::from_value(serde_json::json!([
+        {"state": "Love it", "answers": {"mood": "happy"}},
+        {"state": "Broken again", "answers": {"mood": "angry"}},
+        {"state": "Great service", "answers": {"mood": "happy"}},
+        {"state": "Refund me now", "answers": {"mood": "angry"}}
+    ]))?;
+    let opts = TrainOptions { epochs: 2, validation: 0.0, ..Default::default() };
+    let report = hunch_core::train::train_task(&mut model, "mood", questions.as_object().unwrap(), &rows, &opts, |p| {
+        println!("step {}/{} loss {:.3}", p.step, p.total, p.loss);
+        true
     })?;
-    for (q, m) in &report.metrics {
-        println!("{q:<10} zero-shot {} -> trained {}", report.zero_shot[q]["accuracy"], m["accuracy"]);
-    }
-
-    let m = evaluate(&model, &questions, holdout, false)?;
-    println!("holdout team accuracy {}", m["team"]["accuracy"]);
-
-    std::fs::write("triage.hunch", model.to_bytes()?)?;
-    println!("saved triage.hunch with tasks {:?}", model.task_names());
+    println!("trained on {} rows", report.train_examples);
+    std::fs::write("mood.hunch", model.to_bytes()?)?;
     Ok(())
 }
 ```
 
-The progress callback also reports encoding as `question == "(encoding)"`, with `epoch`/`epochs` meaning examples done and total.
-
-`TrainOptions` fields: `method` (`"head"`), `epochs` (30), `lr` (0.005), `batch_size` (32), `validation` (0.2), `seed` (42), `weight_decay` (0.001), `span_pos_weight` (4.0), `span_batch_size` (8), `span_epochs` (`Some(12)`).
-
-## Bundles
+## GPU
 
 ```rust
-use hunch_core::{model::resolve_model_path, Bundle, Model};
+use hunch_core::Model;
 
 fn main() -> hunch_core::Result<()> {
-    let path = resolve_model_path("hunch-small");
-    let bytes = std::fs::read(&path)?;
-
-    // cheap: reads only the header, no weights
-    let header = Bundle::read_header(&bytes)?;
-    println!("{} {} from {} ({})", header.name, header.tier, header.source, header.source_license);
-
-    let model = Model::from_bytes(&bytes)?;
-    println!("{}", model.info()); // same JSON as `hunch inspect`
-    std::fs::write("copy.hunch", model.to_bytes()?)?;
+    let bytes = std::fs::read(hunch_core::model::resolve_model_path("needle-8"))?;
+    // With the `wgpu` feature: let device = hunch_core::burn::prelude::Device::wgpu(Default::default());
+    let device = hunch_core::burn::prelude::Device::flex();
+    let model = Model::from_bytes_on(&bytes, device)?;
+    println!("{}", model.info());
     Ok(())
 }
 ```
+
+## The engine: `hunch-needle`
+
+`hunch-core` builds on `hunch-needle`, the Needle 3 port, which you can use directly: `Needle` (forward pass, KV-cached `extend`, embeddings), `Tokenizer`, `prompt` (Cactus's chat template), `grammar` (the constrained-decoding matcher), `generate::Engine` (constrained decoding with option scoring), `train` (LoRA) and `bundle`. Async variants (`complete_async`, `train_async`, …) exist for the browser, where GPU results can only be read asynchronously.

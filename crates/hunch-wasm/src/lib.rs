@@ -42,6 +42,22 @@ pub fn has_webgpu() -> bool {
 pub struct WasmModel {
     inner: Rc<RefCell<Model>>,
     gpu: bool,
+    gpu_error: Option<String>,
+}
+
+thread_local! {
+    /// Burn's WebGPU runtime initialises once per thread: later models reuse the device.
+    static WEBGPU: RefCell<Option<Device>> = const { RefCell::new(None) };
+}
+
+async fn webgpu_device() -> Result<Device, String> {
+    if let Some(d) = WEBGPU.with(|w| w.borrow().clone()) {
+        return Ok(d);
+    }
+    // Batch many dispatches per submission: each queue.submit is costly in the browser.
+    let d = Device::wgpu_options().tasks_max(1024).init_async().await.map_err(|e| e.to_string())?;
+    WEBGPU.with(|w| *w.borrow_mut() = Some(d.clone()));
+    Ok(d)
 }
 
 #[wasm_bindgen]
@@ -50,19 +66,23 @@ impl WasmModel {
     pub async fn load(bytes: Vec<u8>, gpu: bool) -> Result<WasmModel, JsError> {
         console_error_panic_hook();
         let mut on_gpu = false;
+        let mut gpu_error = None;
         let device = if gpu && has_webgpu() {
-            match Device::wgpu_options().init_async().await {
+            match webgpu_device().await {
                 Ok(d) => {
                     on_gpu = true;
                     d
                 }
-                Err(_) => Device::flex(),
+                Err(e) => {
+                    gpu_error = Some(e);
+                    Device::flex()
+                }
             }
         } else {
             Device::flex()
         };
         let model = Model::from_bytes_on(&bytes, device).map_err(js_err)?;
-        Ok(Self { inner: Rc::new(RefCell::new(model)), gpu: on_gpu })
+        Ok(Self { inner: Rc::new(RefCell::new(model)), gpu: on_gpu, gpu_error })
     }
 
     /// True when the model runs on WebGPU.
@@ -76,6 +96,9 @@ impl WasmModel {
         let m = self.inner.try_borrow().map_err(|_| busy())?;
         let mut info = m.info();
         info["device"] = Value::from(if self.gpu { "webgpu" } else { "cpu" });
+        if let Some(e) = &self.gpu_error {
+            info["gpu_error"] = Value::from(e.as_str());
+        }
         Ok(info.to_string())
     }
 

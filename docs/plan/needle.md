@@ -1,6 +1,6 @@
 # Plan: Hunch on Needle 3
 
-Status: Phase 0 started 2026-12-07.
+Status: Phases 0 to 5 done 2026-12-07 (see "Where it landed" at the end); browser WebGPU speed is the open item.
 
 ## What Hunch becomes
 
@@ -143,3 +143,40 @@ Greedy generation, 59-token prompt (prefill bucket 64), cache capacity 256, warm
 2. **Burn's WebGPU speed on the unusual layers.** Engram lookups, Sinkhorn normalization and the Hadamard FFN may need hand-written WGSL kernels.
 3. **Weights license.** Not stated on the pages we read.
 4. **Missing detail.** Cactus does not publish the exact hash functions, the Sinkhorn iteration count, or the chat or prompt template. We may have to recover them from their reference code or engine.
+
+
+## Where it landed (2026-12-07)
+
+All phases are implemented on `needle-port`; every step is parity-tested against Cactus's reference where one exists.
+
+| Phase | Result |
+|---|---|
+| 0 De-risk | Forward pass matches the JAX reference at ~1e-6 per layer (CPU and WebGPU); weights Apache-2.0 |
+| 1 Inference | KV cache with fixed shapes; native SentencePiece tokenizer (300/300 golden encodings); prompt template and tool canonicalisation match Cactus's engine; probe-pool embeddings exact (depths 20 and 8); schema-constrained decoding with option scoring; `.hunch` bundles with depth slicing and Cactus Quants (cq4 63 MB at depth 20, 15 MB at depth 4) |
+| 2 Training | LoRA on q/k/v/gate/out (Cactus's recipe) with Burn autodiff; gradients match finite differences; identical curves on CPU and WebGPU; adapters merge exactly |
+| 3 API | Typed questions as one `answer` tool (Jev answers with model-scored probabilities); tool calling; embeddings; server with Jev, tools, embeddings, OpenAI chat completions (tools / json_schema) and Anthropic messages |
+| 4 Data and playground | `hunch generate` / `hunch.generate` (teacher invents, then labels rows); playground on needle-4/8/20 with in-tab LoRA training |
+| 5 Cleanup | BGE encoder, heads, converter, WordPiece tokenizer and span-head assets removed; README and docs rewritten |
+
+Measured:
+
+- ticket-triage, depth 8, 320 rows x 4 epochs on Apple-silicon GPU (`hunch --gpu train`, ~5 min): validation accuracy team 1.00, severity 0.84, urgent 0.81 (zero-shot 0.60, 0.30, 0.40 on a smaller run).
+- One ticket-triage answer at depth 4: native GPU 0.30 s, native CPU 0.48 s, browser CPU (WASM) 1.67 s, browser WebGPU ~13 s.
+
+Decisions made on the way:
+
+- **Confidence:** Needle's confidence head is not used. The engine's position rule is unpublished and local fine-tunes leave it untrained, so probabilities come from scoring each closed option with the language model.
+- **Typed answers skip `<think>`** by default (the reasoning decides the answer first, collapsing the probabilities); tool calls think by default (better refusals).
+- **One adapter per bundle:** training a task replaces the previous one.
+- **Shapes are bucketed to powers of two** (prompts, KV capacity, training sequences) so GPU kernels compile once per shape.
+- **Autotune is native-only** (browsers cannot time kernels); **WebGPU needs `subgroups`** (CubeCL's kernels use them).
+
+### Open: browser WebGPU speed
+
+Browser WebGPU is correct but slower than the browser's CPU path: a decode step costs ~185 ms in Chrome against ~4 ms natively on the same GPU, and a training step is minutes. Raising tasks per submission (`tasks_max` 32 -> 1024) and turning fusion off did not help (fusion off is worse), so the cost is per dispatch: each of the hundreds of small kernels per step crosses the JavaScript WebGPU API with fresh bind groups. Until that is fixed the SDK and playground default to the CPU and offer WebGPU as an experimental opt-in.
+
+Next:
+
+1. Whole-layer kernels for decode (one or two dispatches per layer: norms, q/k/v, RoPE, attention over the cache, MLP, lane mix).
+2. Measure dispatch versus readback cost in Chrome directly (timestamp queries where available).
+3. Then revisit training: the backward pass multiplies dispatches; batching rows into one sequence-padded batch would cut them by the batch size.

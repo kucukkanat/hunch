@@ -14,11 +14,16 @@ safetensors.workspace = true
 thiserror.workspace = true
 half.workspace = true
 pollster = "0.4"
-burn-cubecl = { version = "0.22.1", optional = true, default-features = false, features = ["std", "fusion"] }
+burn-cubecl = { version = "0.22.1", optional = true, default-features = false, features = ["std"] }
 cubecl = { version = "0.11.4", optional = true, default-features = false, features = ["stdlib"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3"
 
 [features]
 default = []
-wgpu = ["burn/wgpu", "burn/fusion", "burn/extension", "dep:burn-cubecl", "dep:cubecl"]
+wgpu = ["burn/wgpu", "burn/extension", "dep:burn-cubecl", "dep:cubecl"]
+# Operation fusion (fewer, larger GPU kernels). Native builds want it; see docs/plan/needle.md for the browser.
+fusion = ["burn/fusion", "burn-cubecl?/fusion"]
 # Kernel autotuning needs GPU timestamps; browsers cannot provide them, so it is native-only.
 autotune = ["burn/autotune"]

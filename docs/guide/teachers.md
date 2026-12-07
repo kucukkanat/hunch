@@ -12,7 +12,7 @@ ollama pull qwen3:14b
 ollama serve   # skip if the Ollama app is already running
 ```
 
-This program has the LLM label ten unlabeled tickets, then trains `hunch-nano` on the result:
+This program has the LLM label ten unlabeled tickets, then trains `needle-4` on the result:
 
 ```ts
 import { hunch, q } from "hunch";
@@ -49,7 +49,7 @@ const teacher = hunch.teacher.openai({
 });
 
 const tuned = await hunch.train({
-  base: "hunch-nano",
+  base: "needle-4",
   task: Triage,
   teacher,
   unlabeled: states,
@@ -90,6 +90,30 @@ console.log(JSON.stringify(rows, null, 2));
 // [{ "state": "Refund missing for two weeks",
 //    "answers": { "team": { "probabilities": { "payments": 1, "shipping": 0 } } } }, ...]
 ```
+
+## Generating data from scratch
+
+No states either? `hunch.generate` has the teacher invent realistic, varied inputs for your questions (in batches, avoiding repeats), then labels them like `distill`:
+
+<!-- docs-test: skip needs Ollama installed -->
+```ts
+import { hunch, q } from "hunch";
+
+const Triage = hunch.task({
+  team: q.choice("Which team owns this ticket?", { payments: "Charges and refunds", shipping: "Parcels and delivery" }),
+}, "triage");
+
+const teacher = hunch.teacher.openai({ baseURL: "http://localhost:11434/v1", model: "qwen3:14b" });
+const rows = await hunch.generate(teacher, Triage.questions, {
+  count: 200,
+  description: "Support tickets for an online furniture shop",
+  onInvent: (n, total) => console.log(`invented ${n}/${total}`),
+});
+const tuned = await hunch.train({ base: "needle-8", task: Triage, data: rows });
+console.log(tuned.report.metrics);
+```
+
+The CLI does the same: `hunch generate --task task.json --count 200 --model qwen3:14b -o data.jsonl`. Synthetic rows get a model started; mix in real, corrected examples as they arrive.
 
 Other OpenAI-compatible local runtimes only need a different `baseURL`: llama.cpp's `llama-server` on `http://127.0.0.1:8080/v1`, LM Studio on `http://localhost:1234/v1`, vLLM on `http://localhost:8000/v1`.
 
@@ -148,7 +172,7 @@ const Triage = hunch.task({
 }, "triage");
 
 const tuned = await hunch.train({
-  base: "hunch-nano",
+  base: "needle-4",
   task: Triage,
   teacher: hunch.teacher.openai({ baseURL: "http://localhost:11434/v1", model: "qwen3:14b" }),
   unlabeled: ["Invoice is wrong", "Box arrived crushed", "Where is my refund?"],
@@ -170,7 +194,7 @@ printf '%s\n' '"My card was declined"' '"Parcel never arrived"' '{"subject":"Ref
 
 hunch distill --task task.json --unlabeled states.jsonl \
   --teacher openai --base-url http://localhost:11434/v1 --model qwen3:14b --samples 3 -o labeled.jsonl
-hunch train hunch-nano --task task.json --data labeled.jsonl --validation 0 -o triage.hunch
+hunch train needle-4 --task task.json --data labeled.jsonl --validation 0 -o triage.hunch
 ```
 
 You can also point a teacher at another `hunch serve`: its OpenAI and Anthropic routes accept exactly the schema teachers send (see [Hunch as a teacher](../reference/http#hunch-as-a-teacher)).
@@ -187,7 +211,7 @@ const Triage = hunch.task({
   urgent: q.noul("Does this need a reply within the hour?"),
 }, "triage");
 
-const model = await hunch.load("hunch-nano");
+const model = await hunch.load("needle-4");
 const log = hunch.feedback(await hunch.stores.sqlite("feedback.db")); // Bun; use hunch.stores.file("feedback.jsonl") on Node
 
 // 1. production: every call is logged with its id
@@ -224,7 +248,7 @@ const store: FeedbackStore = {
 
 const Triage = hunch.task({ team: q.choice("Which team?", { payments: "Charges", shipping: "Parcels" }) }, "triage");
 const log = hunch.feedback(store);
-const r = await Triage.ask(await hunch.load("hunch-nano"), "Charged twice", { log });
+const r = await Triage.ask(await hunch.load("needle-4"), "Charged twice", { log });
 await log.correct(r.extra.id, { team: "payments" });
 console.log(writes, await log.dataset());
 ```

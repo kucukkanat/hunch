@@ -39,6 +39,15 @@
     t = performance.now();
     const r2 = await model.decide({ state: "Where is my parcel?", questions: { team: { type: "choice", instructions: "Which team?", criteria: { payments: "Charges", shipping: "Parcels" } } } });
     log(`decide (warm) ${(performance.now() - t).toFixed(0)} ms: ${JSON.stringify(r2.answers.team)}`);
+    if (new URLSearchParams(location.search).has("bench")) {
+      const task = await (await fetch("./datasets/ticket-triage/task.json")).json();
+      const rows = (await (await fetch("./datasets/ticket-triage/data.jsonl")).text()).trim().split("\n").slice(0, 6).map((l) => JSON.parse(l));
+      for (const row of rows) {
+        const t0 = performance.now();
+        const res = await model.decide({ state: row.state, questions: task.questions });
+        log(`triage ${(performance.now() - t0).toFixed(0)} ms (${res.usage.input_tokens} in, ${res.usage.output_tokens} out) ${JSON.stringify(res.usage.timing)}`);
+      }
+    }
     window.__done = true;
   } catch (e) {
     log("ERROR " + (e?.message ?? e));

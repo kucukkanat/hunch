@@ -65,6 +65,18 @@ pub struct Completion {
     /// Sum of log-probabilities of the generated answer tokens.
     pub logprob: f32,
     pub tokens: usize,
+    pub timing: Timing,
+}
+
+/// Where a completion's time went, in milliseconds.
+#[derive(Debug, Clone, Default, serde::Serialize)]
+pub struct Timing {
+    pub prefill_ms: f64,
+    /// Model steps (one token each), including branch scoring.
+    pub steps: usize,
+    pub steps_ms: f64,
+    pub mask_ms: f64,
+    pub total_ms: f64,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -75,8 +87,10 @@ pub enum GenError {
     Unfinished(usize, String),
 }
 
-/// Prompts are padded to a multiple of this, so GPU kernels compile once per bucket.
-pub const PREFILL_STEP: usize = 32;
+/// Smallest prompt bucket. Prompts are padded to a power of two (and the KV cache sized to
+/// one), so a session sees only a handful of tensor shapes: GPU kernels compile once per
+/// shape, and in the browser that compilation is slow.
+pub const MIN_BUCKET: usize = 64;
 /// Longest prompt accepted.
 pub const MAX_PROMPT: usize = 4096;
 const NEG: f32 = f32::NEG_INFINITY;
@@ -114,9 +128,11 @@ impl Engine {
         if prompt.is_empty() || prompt.len() > MAX_PROMPT {
             return Err(GenError::PromptTooLong(prompt.len()));
         }
-        let bucket = prompt.len().div_ceil(PREFILL_STEP) * PREFILL_STEP;
+        let bucket = prompt.len().max(MIN_BUCKET).next_power_of_two();
         let extra = if opts.think { opts.max_think_tokens + 4 } else { 2 } + opts.max_answer_tokens;
-        let capacity = (bucket + extra).div_ceil(64) * 64;
+        let capacity = (bucket + extra).next_power_of_two();
+        let start = now();
+        PROF.with(|p| *p.borrow_mut() = [(0.0, 0); 3]);
         let mut st = self.model.new_state(opts.depth, capacity);
         let t0 = now();
         let mut logits = self.logits(self.model.extend(&mut st, prompt, bucket, Output::Last).logits).await;
@@ -192,10 +208,10 @@ impl Engine {
             logprob += b.lp;
             tokens += b.n;
         }
-        prof_report();
+        let timing = take_timing(start);
         let text = String::from_utf8_lossy(&bytes).into_owned();
         let value = serde_json::from_str(&text).unwrap_or(Value::Null);
-        Ok(Completion { value, text, reasoning, decisions, logprob, tokens })
+        Ok(Completion { value, text, reasoning, decisions, logprob, tokens, timing })
     }
 
     /// One constrained greedy token on a branch.
@@ -287,43 +303,43 @@ thread_local! {
     static PROF: std::cell::RefCell<[(f64, usize); 3]> = const { std::cell::RefCell::new([(0.0, 0); 3]) };
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-type Instant = Option<std::time::Instant>;
-#[cfg(target_arch = "wasm32")]
-type Instant = Option<()>;
+type Instant = f64;
 
-/// Opt-in timing (`HUNCH_PROFILE=1`, native only).
+/// Milliseconds on a monotonic-enough clock (`Date.now()` in the browser).
 fn now() -> Instant {
     #[cfg(not(target_arch = "wasm32"))]
-    return std::env::var_os("HUNCH_PROFILE").map(|_| std::time::Instant::now());
+    {
+        use std::sync::OnceLock;
+        static START: OnceLock<std::time::Instant> = OnceLock::new();
+        START.get_or_init(std::time::Instant::now).elapsed().as_secs_f64() * 1e3
+    }
     #[cfg(target_arch = "wasm32")]
-    None
+    {
+        js_sys::Date::now()
+    }
 }
 
 /// Accumulate time since `t0` into a slot: mask, model step, prefill.
 fn prof(slot: usize, t0: Instant) {
-    #[cfg(not(target_arch = "wasm32"))]
-    if let Some(t0) = t0 {
-        PROF.with(|p| {
-            let mut p = p.borrow_mut();
-            p[slot].0 += t0.elapsed().as_secs_f64() * 1e3;
-            p[slot].1 += 1;
-        });
-    }
-    #[cfg(target_arch = "wasm32")]
-    let _ = (slot, t0);
+    let dt = now() - t0;
+    PROF.with(|p| {
+        let mut p = p.borrow_mut();
+        p[slot].0 += dt;
+        p[slot].1 += 1;
+    });
 }
 
-fn prof_report() {
+/// Collect (and reset) this thread's timing; `HUNCH_PROFILE=1` also prints it (native).
+fn take_timing(start: Instant) -> Timing {
+    let t = PROF.with(|p| {
+        let mut p = p.borrow_mut();
+        let t = Timing { prefill_ms: p[2].0, steps: p[1].1, steps_ms: p[1].0, mask_ms: p[0].0, total_ms: now() - start };
+        *p = [(0.0, 0); 3];
+        t
+    });
     #[cfg(not(target_arch = "wasm32"))]
     if std::env::var_os("HUNCH_PROFILE").is_some() {
-        PROF.with(|p| {
-            let mut p = p.borrow_mut();
-            eprintln!(
-                "  profile: mask {:.1} ms / {} | steps {:.1} ms / {} | prefill {:.1} ms",
-                p[0].0, p[0].1, p[1].0, p[1].1, p[2].0
-            );
-            *p = [(0.0, 0); 3];
-        });
+        eprintln!("  profile: {t:?}");
     }
+    t
 }

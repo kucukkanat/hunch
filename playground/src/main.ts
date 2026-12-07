@@ -120,7 +120,8 @@ async function webgpuSupported(): Promise<boolean> {
 // ---------------------------------------------------------------------------------------------
 async function boot() {
   S.gpuSupported = await webgpuSupported();
-  S.gpu = S.gpuSupported;
+  // WebGPU is opt-in: in the browser the CPU path is currently faster (see docs/plan/needle.md).
+  S.gpu = false;
   try {
     const [models, datasets] = await Promise.all([
       fetch("./models/index.json").then((r) => (r.ok ? r.json() : [])),
@@ -250,7 +251,7 @@ async function loadModel(tier: string) {
       renderStatus();
     });
     S.info = r.info;
-    S.status = `${m.name} ready on ${r.info.device === "webgpu" ? "WebGPU" : "CPU"} (${(r.ms / 1000).toFixed(1)} s)`;
+    S.status = `${m.name} ready on ${r.info.device === "webgpu" ? "WebGPU" : "CPU"} (${(r.ms / 1000).toFixed(1)} s)${r.info.gpu_error ? `: WebGPU failed (${r.info.gpu_error})` : ""}`;
     S.progress = 1;
     S.loading = false;
     render();
@@ -856,7 +857,7 @@ function renderPage() {
       type: "button",
       class: `tid-toggle${S.gpu ? " on" : ""}`,
       disabled: !hasGpu || S.loading,
-      title: hasGpu ? "Run on WebGPU (reloads the model)" : "This browser's WebGPU lacks subgroups (or WebGPU altogether); running on CPU",
+      title: hasGpu ? "Experimental: run on WebGPU (reloads the model). Correct, but slower than the CPU in today's browsers." : "This browser's WebGPU lacks subgroups (or WebGPU altogether); running on CPU",
       onclick: () => {
         S.gpu = !S.gpu;
         const t = S.tier;
@@ -864,7 +865,7 @@ function renderPage() {
         loadModel(t);
       },
     },
-    S.gpu ? "WebGPU" : "CPU",
+    S.gpu ? "WebGPU (experimental)" : "CPU",
   );
   const types = (name: string) => {
     if (name === "custom") return ["choice", "noul", "spans"];

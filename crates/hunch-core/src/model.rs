@@ -240,7 +240,7 @@ impl Model {
                 model: req.model.clone().unwrap_or_else(|| self.name.clone()),
                 provider: "hunch".into(),
                 answers: task::answers(&questions, &c, &rendered),
-                usage: Usage { input_tokens: prompt.len(), output_tokens: c.tokens, cost: 0.0 },
+                usage: Usage { input_tokens: prompt.len(), output_tokens: c.tokens, cost: 0.0, timing: serde_json::to_value(&c.timing).ok() },
                 warnings: warnings.clone(),
             });
         }
@@ -280,7 +280,7 @@ impl Model {
             reasoning: c.reasoning,
             confidence: r4d((c.logprob / c.tokens.max(1) as f32).exp()),
             choices,
-            usage: Usage { input_tokens: prompt.len(), output_tokens: c.tokens, cost: 0.0 },
+            usage: Usage { input_tokens: prompt.len(), output_tokens: c.tokens, cost: 0.0, timing: serde_json::to_value(&c.timing).ok() },
         })
     }
 

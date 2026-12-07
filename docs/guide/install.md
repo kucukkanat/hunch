@@ -1,80 +1,50 @@
 # Install
 
-Every example in these docs is a complete program. They assume these one-time steps.
+Hunch has three parts: the `hunch` CLI (Rust), the TypeScript SDK (browser, Bun, Node) and a model bundle. Nothing downloads at runtime: you fetch the base model once.
 
-## 1. The SDK (TypeScript, Bun or Node)
+## CLI
 
-Hunch is not on npm yet. Each docs deploy publishes the package as a tarball:
+```sh
+cargo install --git https://github.com/kucukkanat/hunch hunch-cli
+```
+
+The CLI runs on the CPU by default and on the GPU (Metal, Vulkan, DirectX, through wgpu) with `--gpu`.
+
+## The base model
+
+Hunch runs [Needle 3](https://huggingface.co/Cactus-Compute/needle3) by Cactus Compute, released under Apache-2.0. Download the checkpoint once (242 MB), then build bundles at the depths you want:
+
+```sh
+hunch download
+mkdir -p ~/.cache/hunch
+hunch import --depth 8 -o ~/.cache/hunch/needle-8.hunch
+hunch import --depth 4 -o ~/.cache/hunch/needle-4.hunch
+```
+
+A bundle keeps `--depth` of Needle's 20 layers (2 to 20) and quantizes the weights (`--quant cq4` by default). Fewer layers answer faster and train faster; more layers are more accurate. See [models](./models).
+
+| bundle | layers | size (cq4) |
+|---|---|---|
+| `needle-4` | 4 | 15 MB |
+| `needle-8` | 8 | 27 MB |
+| `needle-20` | 20 | 63 MB |
+
+Names like `needle-8` resolve to `$HUNCH_HOME/needle-8.hunch` (default `~/.cache/hunch`).
+
+## TypeScript SDK
 
 <!-- docs-test: skip installs from the live site -->
 ```sh
-mkdir hunch-demo && cd hunch-demo
-bun init -y
 bun add https://kucukkanat.com/hunch/hunch.tgz
 ```
 
-or with npm (`"type": "module"` is needed for top-level `await`):
-
-<!-- docs-test: skip installs from the live site -->
-```sh
-mkdir hunch-demo && cd hunch-demo
-npm init -y && npm pkg set type=module
-npm install https://kucukkanat.com/hunch/hunch.tgz
-```
-
-Save an example as `example.ts` and run it with `bun example.ts` (or as `example.mjs`, stripping the type annotations, with `node example.mjs`).
-
-## 2. A model
-
-Hunch never downloads models at runtime. Put them in `~/.cache/hunch` (or `$HUNCH_HOME`) once, and `hunch.load("hunch-small")` finds them by name:
-
-<!-- docs-test: skip writes to ~/.cache -->
-```sh
-mkdir -p ~/.cache/hunch
-curl -fL -o ~/.cache/hunch/hunch-nano.hunch  https://kucukkanat.com/hunch/playground/models/hunch-nano.hunch
-curl -fL -o ~/.cache/hunch/hunch-small.hunch https://kucukkanat.com/hunch/playground/models/hunch-small.hunch
-```
-
-The examples use `hunch-small` (35 MB) for answering and `hunch-nano` (10 MB) where they train, because nano trains about four times faster. The base tier (113 MB) is published in three parts:
-
-<!-- docs-test: skip writes to ~/.cache -->
-```sh
-for i in 0 1 2; do
-  curl -fL https://kucukkanat.com/hunch/playground/models/hunch-base.hunch.part$i
-done > ~/.cache/hunch/hunch-base.hunch
-```
-
-## 3. The CLI (optional)
-
-Needs a [Rust toolchain](https://rustup.rs):
-
-<!-- docs-test: skip compiles the CLI from git -->
-```sh
-cargo install --git https://github.com/kucukkanat/hunch hunch-cli
-hunch inspect hunch-small
-```
-
-The CLI resolves model names the same way, so `hunch decide hunch-small req.json` works after step 2.
+The package carries the WebAssembly engine and runs on the CPU in the browser, Bun and Node. WebGPU is available as an experimental opt-in (`hunch.load(bytes, { gpu: true })`, Chrome and Edge with the `subgroups` feature): it is correct, but in today's browsers the CPU path is faster (see [models](./models#speed)).
 
 ## Rust
 
 ```toml
-# Cargo.toml
 [dependencies]
-hunch-core = { git = "https://github.com/kucukkanat/hunch" }
+hunch-core = { git = "https://github.com/kucukkanat/hunch", features = ["wgpu"] }
 ```
 
-`hunch_core::Model::load("hunch-small")` resolves names the same way too.
-
-## Sample data
-
-Several examples train on the four synthetic sample datasets. They are served next to the models, so the examples fetch them directly:
-
-| dataset | rows | URL |
-|---|---|---|
-| ticket triage | 640 | `https://kucukkanat.com/hunch/playground/datasets/ticket-triage/data.jsonl` |
-| moderation | 600 | `https://kucukkanat.com/hunch/playground/datasets/moderation/data.jsonl` |
-| invoice entities | 520 | `https://kucukkanat.com/hunch/playground/datasets/invoice-entities/data.jsonl` |
-| smart-home | 640 | `https://kucukkanat.com/hunch/playground/datasets/smart-home/data.jsonl` |
-
-Each folder also has a `task.json` with the questions.
+Drop `features = ["wgpu"]` for a CPU-only build.

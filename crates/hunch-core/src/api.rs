@@ -255,6 +255,9 @@ pub struct Usage {
     pub input_tokens: usize,
     pub output_tokens: usize,
     pub cost: f64,
+    /// Hunch extension: where the time went (prefill, model steps, masking), in ms.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timing: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

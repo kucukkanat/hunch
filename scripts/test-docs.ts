@@ -8,8 +8,8 @@
  *   `@anthropic-ai/sdk` installed.
  * - ```sh blocks run with bash in a fresh empty directory, with `hunch` on PATH.
  * - ```rust blocks compile and run as `src/main.rs` of a crate depending on hunch-core.
- * - HUNCH_HOME holds hunch-nano and hunch-small.
- * - A `hunch serve hunch-small` runs on :8787 (HTTP examples) and on :11434 (standing in for
+ * - HUNCH_HOME holds needle-4 and needle-8 (build them with scripts/build-models.ts).
+ * - A `hunch serve needle-8` runs on :8787 (HTTP examples) and on :11434 (standing in for
  *   Ollama in teacher examples).
  *
  * Put `<!-- docs-test: skip <reason> -->` right before a block that cannot run here
@@ -69,7 +69,7 @@ if (only) all = all.filter((b) => relative(docs, b.file) === only);
 const work = mkdtempSync(join(tmpdir(), "hunch-docs-"));
 const home = join(work, "models");
 mkdirSync(home);
-for (const m of ["hunch-nano", "hunch-small"]) copyFileSync(join(modelsDir, `${m}.hunch`), join(home, `${m}.hunch`));
+for (const m of ["needle-4", "needle-8"]) copyFileSync(join(modelsDir, `${m}.hunch`), join(home, `${m}.hunch`));
 
 let tgz = opt("tgz");
 if (!tgz) {
@@ -91,7 +91,7 @@ writeFileSync(
 
 const env = { ...process.env, HUNCH_HOME: home, PATH: `${dirname(bin)}:${process.env.PATH}`, CARGO_TARGET_DIR: join(root, "target/docs") };
 const servers = [8787, 11434].map((port) =>
-  Bun.spawn([bin, "serve", "hunch-small", "--port", String(port)], { env, stdout: "ignore", stderr: "ignore" }),
+  Bun.spawn([bin, "serve", "needle-8", "--port", String(port)], { env, stdout: "ignore", stderr: "ignore" }),
 );
 await Bun.sleep(2500);
 

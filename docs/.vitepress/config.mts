@@ -2,7 +2,7 @@ import { defineConfig } from "vitepress";
 
 export default defineConfig({
   title: "Hunch",
-  description: "Tiny models for typed decisions and entity extraction. Jev-compatible, offline, runs in the browser.",
+  description: "Post-train Needle 3 on your own tasks, in the browser on WebGPU or natively: typed answers with probabilities, tool calls and embeddings.",
   base: "/hunch/",
   cleanUrls: true,
   lastUpdated: false,
@@ -20,9 +20,10 @@ export default defineConfig({
           { text: "Install", link: "/guide/install" },
           { text: "Getting started", link: "/guide/getting-started" },
           { text: "Questions and answers", link: "/guide/questions" },
+          { text: "Tools and embeddings", link: "/guide/tools" },
           { text: "Training", link: "/guide/training" },
           { text: "Teachers and feedback", link: "/guide/teachers" },
-          { text: "Models and tiers", link: "/guide/models" },
+          { text: "Models", link: "/guide/models" },
           { text: "Rust", link: "/guide/rust" },
         ],
       },

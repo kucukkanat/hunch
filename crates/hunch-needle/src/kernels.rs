@@ -332,7 +332,7 @@ mod gpu {
 /// Lanes in the mHC residual stream. The kernel is written for exactly 4.
 pub const LANES: usize = 4;
 
-#[backend_extension(Cube, Fusion)]
+#[backend_extension(Cube, Fusion: cfg(feature = "fusion"))]
 pub trait NeedleKernels: burn::backend::Backend {
     /// mHC write-back: `sinkhorn(logits) @ stream + hpost * y`.
     ///

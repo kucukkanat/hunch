@@ -16,6 +16,7 @@ pub mod util;
 
 pub use api::{Answer, DecisionRequest, DecisionResponse, Kind, Question, Span, Usage, Warning};
 pub use error::{HunchError, Result};
+pub use burn;
 pub use hunch_needle;
 pub use hunch_needle::bundle::{Bundle, Quant};
 pub use model::{DecodeOptions, Model, TaskRecord, ToolRequest, ToolResponse};

@@ -3408,6 +3408,7 @@ dependencies = [
  "burn-cubecl",
  "cubecl",
  "half",
+ "js-sys",
  "pollster",
  "safetensors 0.8.0",
  "serde",

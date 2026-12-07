@@ -1,23 +1,22 @@
 # Hunch
 
-Tiny models that answer typed questions. Ask yes/no (`noul`), pick-one (`choice`), rate-on-a-scale (`score`) and extract-the-entities (`spans`) questions about text or JSON, and get probabilities back instead of prose.
+Post-train your own version of [Needle 3](https://cactuscompute.com/needle), Cactus Compute's small tool-calling model, on your tasks, in the browser or natively on the GPU, and run it anywhere.
 
-- **Jev-compatible.** Same request/response JSON as TypeSafe's Jev decision model, plus `spans` for entity extraction.
-- **Zero-shot, then trained.** Questions work from their criteria alone; a few hundred labeled rows (or labels from a local LLM) train small heads in seconds.
-- **Three tiers under 200 MB.** nano 10 MB, small 35 MB, base 113 MB, converted from MIT-licensed BGE encoders.
-- **Runs anywhere, offline.** Browser and Bun/Node through WASM, native Rust and CLI, a localhost server. No telemetry, no runtime downloads.
+- **Typed answers with probabilities.** Ask yes/no (`noul`), pick-one (`choice`), rate-on-a-scale (`score`) and extract-the-entities (`spans`) questions about text or JSON. Decoding is constrained to your schema and every closed choice is scored by the model, so answers always parse and come with calibrated probabilities. Same JSON as TypeSafe's Jev.
+- **Tool calls and embeddings.** Needle's native tool calling (OpenAI- and Anthropic-compatible) and 3072-d text embeddings.
+- **Train in the tab.** LoRA post-training in the browser (WebAssembly; WebGPU experimental), or on Metal / Vulkan / CUDA / CPU natively. A few hundred labeled rows, or rows an LLM writes for you.
+- **Small.** Use 2 to 20 of Needle's layers: 15 MB at depth 4, 63 MB at depth 20 (Cactus Quants, 4-bit).
+- **A faithful port.** Needle 3 reimplemented in Rust on [Burn](https://burn.dev), matching Cactus's JAX reference to ~1e-6 at every layer, with custom CubeCL kernels for the GPU.
+- **Offline by design.** No telemetry, no downloads at runtime, localhost-only server.
 
 **Docs:** https://kucukkanat.com/hunch/ · **Playground:** https://kucukkanat.com/hunch/playground/
 
-Install the SDK and a model once:
-
 ```sh
+cargo install --git https://github.com/kucukkanat/hunch hunch-cli
+hunch download                                      # Needle 3 checkpoint (Apache-2.0), once
+hunch import --depth 8 -o ~/.cache/hunch/needle-8.hunch
 bun add https://kucukkanat.com/hunch/hunch.tgz
-mkdir -p ~/.cache/hunch
-curl -fL -o ~/.cache/hunch/hunch-small.hunch https://kucukkanat.com/hunch/playground/models/hunch-small.hunch
 ```
-
-Then this runs as-is (`bun example.ts`):
 
 ```ts
 import { hunch, q } from "hunch";
@@ -28,48 +27,58 @@ const Triage = hunch.task({
   severity: q.score("How severe is it?", ["cosmetic", "degraded", "blocked", "outage"]),
 }, "triage");
 
-const model = await hunch.load("hunch-small");
+const model = await hunch.load("needle-8");
 const a = await Triage.ask(model, { subject: "Charged twice", body: "Ana here, my card was charged twice" });
 console.log(a.team.choice, a.urgent.noul, a.severity.score);
 
-// train on labeled rows, here 300 from the ticket-triage sample
+// post-train on labeled rows (here from the ticket-triage sample)
 const url = "https://kucukkanat.com/hunch/playground/datasets/ticket-triage/data.jsonl";
 const rows = (await (await fetch(url)).text()).trim().split("\n").map((l) => JSON.parse(l)).slice(0, 300);
 const tuned = await hunch.train({ base: model, task: Triage, data: rows });
 console.log(tuned.report.metrics.team.accuracy);
 await tuned.save("triage.hunch");
+
+// tool calling
+const r = await model.call("Weather in Lagos?", [{ name: "get_weather", parameters: { type: "object", properties: { city: { type: "string" } }, required: ["city"] } }]);
+console.log(r.calls);
 ```
 
 ```sh
-cargo install --git https://github.com/kucukkanat/hunch hunch-cli
-hunch serve triage.hunch   # http://127.0.0.1:8787/v1/decisions, /v1/chat/completions, /v1/messages
+hunch serve triage.hunch   # http://127.0.0.1:8787: /v1/decisions, /v1/tools, /v1/embeddings, /v1/chat/completions, /v1/messages
 ```
-
-Every code block in the docs is a complete program. Run them all locally with `bun scripts/test-docs.ts` (about 10 minutes).
 
 ## Repository
 
 | path | what |
 |---|---|
-| `crates/hunch-core` | Rust engine: tokenizer, BERT encoder on [Burn](https://burn.dev), heads, training, bundle format |
+| `crates/hunch-needle` | the engine: Needle 3 on Burn (CPU and WebGPU), CubeCL kernels, KV cache, SentencePiece tokenizer, prompt template, constrained decoding with option scoring, LoRA training, `.hunch` bundles with Cactus Quants |
+| `crates/hunch-core` | typed questions (Jev), tool calling, embeddings and task training on top of the engine |
 | `crates/hunch-derive` | `#[derive(Task)]` / `#[derive(Choice)]` for typed Rust tasks |
-| `crates/hunch-cli` | `hunch` CLI: convert, train, eval, distill, serve |
-| `crates/hunch-wasm` | WASM bindings |
+| `crates/hunch-cli` | `hunch` CLI: download, import, decide, call, embed, train, eval, distill, generate, serve |
+| `crates/hunch-wasm` | WebAssembly bindings (async, WebGPU) |
 | `packages/hunch` | TypeScript SDK (browser, Bun, Node) |
-| `playground` | browser playground: try, train, compare zero-shot vs trained |
+| `playground` | browser playground: try, label, train in the tab (CPU, or WebGPU experimentally), compare zero-shot vs trained |
 | `datasets` | four synthetic sample datasets and their generator |
-| `docs` | documentation site |
-| `assets/heads` | generic zero-shot span heads for nano and small |
+| `docs` | documentation site; `docs/plan/needle.md` records the port |
+| `scripts/needle-ref` | golden-file generators from Cactus's reference (parity tests) |
 
-## Build
+## Build and test
 
 ```sh
 cargo build --release -p hunch-cli
-bash scripts/build-wasm.sh                 # needs wasm-bindgen-cli 0.2.130
-bun scripts/build-models.ts models         # downloads the encoders once
+cargo test -p hunch-needle --release --features wgpu   # parity tests need: hunch download, plus scripts/needle-ref goldens
+bash scripts/build-wasm.sh                              # needs wasm-bindgen-cli 0.2.130
+bun scripts/build-models.ts playground/public/models    # needle-4/8/20 bundles
+cd packages/hunch && bun test
 cd playground && bun install && bun run dev
 ```
 
-## Status
+## Status and limits
 
-Early. Known limits: English only, 512-token window, training method `head` only (no encoder fine-tuning), zero-shot spans are experimental (train spans on your own labels instead), WASM runs on one CPU thread (no WebGPU yet).
+- English-centric (Needle's tokenizer and data); 8k-token context.
+- Browser WebGPU is experimental and opt-in: correct (Chrome and Edge with the `subgroups` feature), but slower than the browser's CPU path today, because each of the hundreds of small GPU dispatches per step goes through the JavaScript WebGPU API. Fusing each layer into a few kernels is the next performance project.
+- On the GPU, single-token generation is still launch-bound: natively the CPU generates faster, the GPU wins on prompts and training.
+- One trained task (adapter) per model; training again replaces it.
+- Needle's own confidence head is not used: Hunch's probabilities come from scoring options with the language model, which stays valid after fine-tuning.
+
+Needle 3 is © Cactus Compute, Apache-2.0. Hunch downloads it from Hugging Face on `hunch download`; it does not redistribute modified weights unless you ship a bundle.

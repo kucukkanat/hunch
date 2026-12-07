@@ -57,8 +57,9 @@ pub struct TrainReport {
     pub stopped_early: bool,
 }
 
-/// Sequences are padded to a multiple of this (GPU kernels compile once per bucket).
-const SEQ_STEP: usize = 32;
+/// Sequences are padded to a power of two, at least this long (few shapes: GPU kernels
+/// compile once per shape).
+const MIN_SEQ: usize = 64;
 
 /// Mean cross-entropy over `ex`'s answer tokens.
 pub fn example_loss(model: &Needle, ex: &Example, depth: usize, max_len: usize) -> Tensor<1> {
@@ -66,7 +67,7 @@ pub fn example_loss(model: &Needle, ex: &Example, depth: usize, max_len: usize) 
     let ids: Vec<u32> = prompt.iter().chain(target).copied().collect();
     let input = &ids[..ids.len() - 1];
     let n = input.len();
-    let bucket = n.div_ceil(SEQ_STEP) * SEQ_STEP;
+    let bucket = n.max(MIN_SEQ).next_power_of_two();
     let mut st = model.new_state(depth, bucket);
     let logits = model.extend(&mut st, input, bucket, Output::All).logits; // [1, bucket, V]
     let dev = model.device();

@@ -54,7 +54,10 @@ export interface CallOptions {
 }
 
 export interface LoadOptions {
-  /** Run on WebGPU when the browser supports it (default true; Bun/Node always use the CPU). */
+  /**
+   * Run on WebGPU (experimental, default false). It works, but in today's browsers every GPU
+   * dispatch is costly and the CPU path answers and trains faster; Bun/Node always use the CPU.
+   */
   gpu?: boolean;
 }
 
@@ -211,7 +214,7 @@ export async function load(source: ModelSource, opts: LoadOptions = {}): Promise
   } else {
     bytes = source instanceof Uint8Array ? source : new Uint8Array(source);
   }
-  const gpu = (opts.gpu ?? true) && (await webgpuSupported());
+  const gpu = !!opts.gpu && (await webgpuSupported());
   try {
     return new Model(await WasmModel.load(bytes, gpu));
   } catch (e) {

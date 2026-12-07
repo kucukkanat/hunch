@@ -201,6 +201,8 @@ export interface ModelInfo {
   decode: { depth: number | null; think: boolean };
   bytes: number;
   device?: "webgpu" | "cpu";
+  /** Why WebGPU was requested but not used. */
+  gpu_error?: string;
 }
 
 /** A tool the model may call (OpenAI-style function definition). */

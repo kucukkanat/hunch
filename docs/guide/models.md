@@ -1,75 +1,59 @@
-# Models and tiers
+# Models
 
-| tier | size | encoder | layers × width | quantization | in the browser (WASM) |
-|---|---|---|---|---|---|
-| nano | 10 MB | [TaylorAI/bge-micro-v2](https://huggingface.co/TaylorAI/bge-micro-v2) | 3 × 384 | int4, groups of 32 | ~110 ms per state |
-| small | 35 MB | [BAAI/bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) | 12 × 384 | int8, groups of 64 | ~4× nano |
-| base | 113 MB | [BAAI/bge-base-en-v1.5](https://huggingface.co/BAAI/bge-base-en-v1.5) | 12 × 768 | int8, groups of 64 | ~4× small |
+Hunch runs **Needle 3** by [Cactus Compute](https://cactuscompute.com/needle), released under Apache-2.0: a 121M-parameter model built for tool calling, structured extraction and embeddings on small devices. Hunch reimplements it in Rust on [Burn](https://burn.dev) and trains it with LoRA.
 
-All three encoders are MIT-licensed BERT models, English only, with a **512-token** window. Natively the CPU backend is 5–10× faster than WASM (nano encodes a short text in about 8 ms on two cores).
+## Architecture
 
-Bundles keep quantized weights on disk and dequantize to f32 when loading, so memory use is roughly four times the file size.
+| | |
+|---|---|
+| layers | 20 (use any 2 to 20) |
+| width | 768, 12 query heads and 2 key/value heads |
+| attention | local window 1024, global at layers 4, 9, 14, 19; RoPE, QK-norm, gated output, 3-tap causal convolution on q, k, v |
+| memory | Engram: hashed 2- and 3-gram tables (70.8M of the parameters) at 5 layers |
+| feed-forward | Hadamard MLP (32×32 Kronecker factors) |
+| residual | 4 lanes mixed by Sinkhorn-normalised maps |
+| vocabulary | 8,192 SentencePiece pieces |
+| context | 8,192 tokens |
 
-## Zero-shot heads
+The port matches Cactus's JAX reference to about 1e-6 relative error at every layer, on CPU and WebGPU, and reproduces its tokenizer, prompt template and embeddings exactly.
 
-- **noul, choice, score** compare the state's embedding with each option's embedded criteria, scaled by a fixed temperature. Good criteria matter: describe what each option *looks like* in the text.
-- **spans** use a generic span head trained on [Pile-NER (urchade/pile-mistral-v0.1, Apache-2.0)](https://huggingface.co/datasets/urchade/pile-mistral-v0.1). It is experimental and misses most entities; train spans on your own labels. The base tier ships without one and answers zero-shot span questions with an empty list and a `NO_SPAN_HEAD` warning.
+## Depth
 
-## Building the tiers
+Needle is trained so that subsets of its layers work on their own: depth 2 keeps the first and last layer, and each larger depth adds the layers in the middle of the largest gaps, so smaller depths nest inside larger ones.
 
-From a clone of the repository (needs Rust, `wasm-bindgen-cli` 0.2.130 and Bun):
+| depth | parameters | bundle (cq4) | notes |
+|---|---|---|---|
+| 4 | 29M | 15 MB | fastest; fine after training on narrow tasks |
+| 8 | 52M | 27 MB | a good default |
+| 20 | 121M | 63 MB | best zero-shot and tool calling |
 
-<!-- docs-test: skip builds the whole project from source -->
-```sh
-git clone https://github.com/kucukkanat/hunch && cd hunch
-cargo build --release -p hunch-cli
-bun scripts/build-models.ts models   # downloads the three encoders once into .cache/hf
-ls -lh models
-```
+`hunch import --depth N` writes a bundle with only those layers. A model can also answer with fewer of its layers (`setDecode({ depth })`).
 
-Under the hood that is `hunch convert` plus the generic heads in `assets/heads/`. Converting one tier by hand:
+## Quantization
 
-```sh
-base=https://huggingface.co/TaylorAI/bge-micro-v2/resolve/main
-mkdir -p bge-micro-v2
-for f in config.json vocab.txt model.safetensors; do curl -fsSL -o bge-micro-v2/$f $base/$f; done
-curl -fsSL -o nano.heads https://github.com/kucukkanat/hunch/raw/main/assets/heads/hunch-nano.heads
+| `--quant` | what | depth-20 size |
+|---|---|---|
+| `f16` | half precision | 242 MB |
+| `q8` | 8-bit, groups of 64 | 129 MB |
+| `cq4` (default) | Cactus Quants at 4 bits: Hadamard-rotated groups of 128, Lloyd-Max codebooks | 63 MB |
+| `cq2` | Cactus Quants in Needle's deployment mix: projections and Engram tables at 2 bits | 35 MB |
 
-hunch convert --hf bge-micro-v2 --pooling mean --quant int4 \
-  --name my-nano --tier nano --source TaylorAI/bge-micro-v2 --license MIT \
-  --heads nano.heads -o my-nano.hunch
-hunch inspect my-nano.hunch
-```
+Needle was post-trained with quantization in the loop for Cactus Quants, so `cq4` and `cq2` hold up far better than plain 4-bit. Weights are dequantized to float32 on load; the Engram tables stay on the host in f16 and only the rows a step needs go to the GPU.
 
-Any BERT-architecture checkpoint with `model.safetensors`, `config.json` and `vocab.txt` converts. Use the pooling the encoder was trained with (`cls` for BGE small/base, `mean` for most sentence-transformers models). Re-train generic span heads with [`hunch pretrain-spans`](../reference/cli#pretrain-spans) and export them with [`hunch heads`](../reference/cli#heads).
+## Speed
 
-## Runtimes
+On an Apple-silicon Mac, natively:
 
-- **Browser**: WASM (pure-Rust CPU backend, SIMD128). Run training in a Web Worker.
-- **Bun / Node**: the same WASM build through the TypeScript SDK.
-- **Rust and CLI**: native, multi-threaded CPU via [Burn](https://burn.dev)'s Flex backend.
+| | CPU | GPU (Metal via wgpu) |
+|---|---|---|
+| prompt, depth 20 | ~600 tokens/s | ~2,600 tokens/s |
+| generation, depth 20 | ~170 tokens/s | ~90 tokens/s |
+| generation, depth 4 | ~540 tokens/s | ~320 tokens/s |
 
-This program loads all three tiers you have installed and compares answer and speed:
+A typed answer is one prompt plus a few dozen tokens, plus a few extra tokens per closed choice for scoring. Natively the GPU wins on prompts and training (a ticket-triage answer at depth 4 takes 0.3 s on the GPU, 0.5 s on the CPU); single-token generation is still launch-bound on the GPU.
 
-```ts
-import { hunch, q } from "hunch";
-import { existsSync } from "node:fs";
-import { homedir } from "node:os";
+In the browser, the WebAssembly CPU path answers the same ticket-triage question in about 1.7 s at depth 4 and trains a batch of 8 in about 16 s. WebGPU in the browser is correct but currently slower (about 13 s per answer): every GPU dispatch goes through the JavaScript WebGPU API, and a decode step issues hundreds of small ones. It stays an opt-in (`gpu: true`) until the model runs in far fewer, larger kernels.
 
-const Route = hunch.task({
-  team: q.choice("Which team owns this ticket?", { payments: "Charges and refunds", shipping: "Parcels and delivery" }),
-});
-const dir = process.env.HUNCH_HOME ?? `${homedir()}/.cache/hunch`;
+## Bundles
 
-for (const name of ["hunch-nano", "hunch-small", "hunch-base"]) {
-  if (!existsSync(`${dir}/${name}.hunch`)) {
-    console.log(`${name}: not installed`);
-    continue;
-  }
-  const model = await hunch.load(name);
-  await Route.ask(model, "warm up");
-  const t = performance.now();
-  const a = await Route.ask(model, "The courier left my parcel at the wrong house");
-  console.log(`${name}: ${a.team.choice} ${a.team.probabilities.shipping}  ${(performance.now() - t).toFixed(0)} ms`);
-}
-```
+A `.hunch` file is a safetensors file: the weights under the reference's names, the tokenizer, an optional LoRA adapter, and JSON metadata (name, trained task, report). See the [bundle format](../reference/bundle).

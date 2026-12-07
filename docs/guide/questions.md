@@ -1,168 +1,64 @@
 # Questions and answers
 
-A request is a `state` plus named `questions`. Questions are answered independently and in parallel: one question never sees another's answer.
-
-This program sends one request with all four question types and prints the response:
-
-```ts
-import { hunch } from "hunch";
-
-const model = await hunch.load("hunch-small");
-
-const response = await model.decide({
-  state: {
-    subject: "Card declined",
-    body: "Hi, this is Ana de Vries. My card keeps failing at checkout and I need the order today.",
-  },
-  questions: {
-    urgent: {
-      type: "noul",
-      instructions: "Does this need a reply within the hour?",
-      criteria: { true: "The customer is blocked or losing money", false: "A question or a minor issue" },
-    },
-    team: {
-      type: "choice",
-      instructions: "Which team owns it?",
-      criteria: { payments: "Charges, cards and refunds", shipping: "Parcels and delivery" },
-    },
-    severity: {
-      type: "score",
-      instructions: "How severe is it?",
-      criteria: ["cosmetic", "degraded", "blocked", "outage"],
-    },
-    people: {
-      type: "spans",
-      instructions: "Extract people",
-      criteria: { person: "A person's full name" },
-      threshold: 0.3,
-    },
-  },
-});
-
-console.log(JSON.stringify(response, null, 2));
-```
-
-The same request over HTTP, with `hunch serve hunch-small` running:
-
-```sh
-curl -s http://127.0.0.1:8787/v1/decisions -H 'content-type: application/json' -d '{
-  "state": { "subject": "Card declined", "body": "Hi, this is Ana de Vries. My card keeps failing at checkout and I need the order today." },
-  "questions": {
-    "urgent":   { "type": "noul",   "instructions": "Does this need a reply within the hour?",
-                  "criteria": { "true": "The customer is blocked or losing money", "false": "A question or a minor issue" } },
-    "team":     { "type": "choice", "instructions": "Which team owns it?",
-                  "criteria": { "payments": "Charges, cards and refunds", "shipping": "Parcels and delivery" } },
-    "severity": { "type": "score",  "instructions": "How severe is it?",
-                  "criteria": ["cosmetic", "degraded", "blocked", "outage"] },
-    "people":   { "type": "spans",  "instructions": "Extract people",
-                  "criteria": { "person": "A person'"'"'s full name" }, "threshold": 0.3 }
-  }
-}'
-```
-
-## Question types
+A task is a named set of questions. Each question has a `type`, `instructions` and `criteria`; the wire format is [Jev's](https://jev.dev), plus `spans`.
 
 | type | criteria | answer |
 |---|---|---|
-| `noul` | optional `{ "true": ..., "false": ... }` | `noul`: probability of yes, 0 to 1 |
-| `choice` | `{ option: description }`, two or more | `choice`, `probabilities`, `confidence` |
-| `score` | ordered array, index 0 first | `score` (probability-weighted index), `legend`, `probabilities`, `confidence` |
-| `spans` | `{ label: description }` | `spans`: `[{ label, text, start, end, probability, path? }]` |
-
-`noul`, `choice` and `score` match Jev's Decisions API. `spans` is Hunch's addition, and `box` (image regions) is not supported because Hunch is text-only.
-
-**Confidence** is the sum of squared probabilities: 1 when all mass is on one option, `1/k` when it is spread evenly over `k`. It tells you how concentrated the answer is, not whether it is right. Set automation thresholds from validation metrics and the cost of each kind of error.
-
-A `noul` of 0.5 means the model is torn, not that the issue is "medium".
-
-## Writing good criteria
-
-Zero-shot answers compare the state with each option's description, so describe what each option *looks like in the text*, not what it means to you. Compare a bare question with one that has criteria:
+| `noul` | optional `{true, false}` descriptions | `noul`: probability of yes |
+| `choice` | `{option: description}`, at least two | `choice`, `probabilities`, `confidence` |
+| `score` | ordered list of levels, at least two | `score` (expected level, 0-based), `probabilities`, `legend`, `confidence` |
+| `spans` | `{label: description}` | `spans`: `[{label, text, start, end, probability, path}]` |
 
 ```ts
 import { hunch, q } from "hunch";
 
-const model = await hunch.load("hunch-small");
-const text = "I want my money back for the broken chair";
-
-const Bare = hunch.task({ refund: q.noul("Is the customer asking for a refund?") });
-const Described = hunch.task({
-  refund: q.noul("Is the customer asking for a refund?", {
-    true: "Asks for their money back, a refund or a reimbursement",
-    false: "Asks about something else, such as delivery, login or product details",
-  }),
+const Ticket = hunch.task({
+  urgent: q.noul("Does this need a reply within the hour?", { true: "Customer is blocked", false: "Can wait" }),
+  team: q.choice("Which team owns it?", { payments: "Charges and refunds", shipping: "Parcels" }),
+  severity: q.score("How severe?", ["cosmetic", "degraded", "blocked", "outage"]),
+  people: q.spans("Who is mentioned?", { person: "A person's name" }, { threshold: 0.3 }),
 });
 
-console.log("bare     ", (await Bare.ask(model, text)).refund.noul);
-console.log("described", (await Described.ask(model, text)).refund.noul);
-```
-
-```text
-bare      0.4756
-described 0.9976
+const model = await hunch.load("needle-8");
+const a = await Ticket.ask(model, { subject: "Charged twice", body: "Ana Lima here, my card was charged twice." });
+console.log(a.urgent.noul, a.team.probabilities, a.severity.score, a.people.spans);
 ```
 
 ## State
 
-- A **string** is used as-is.
-- **JSON** is flattened into `path: value` lines (`ticket.body: ...`). Spans found in a string value carry its `path`, and `start`/`end` index into that value.
+`state` is any JSON. Strings are used as they are; objects are rendered as `path: value` lines (`ticket.subject: Charged twice`). Span offsets refer to the string at `path` (or to the state itself when it is a string).
 
-Offsets are **JavaScript string offsets** (UTF-16 code units), so `value.slice(start, end) === text` holds in JS:
+## How answers are produced
+
+The questions become one tool, `answer`, with one argument per question:
+
+- `noul` is a boolean, `choice` an enum of the option names, `score` an enum of the levels (or of `"0".."n-1"` when levels are long sentences), and `spans` an array of `{label, text}`.
+- The descriptions you write go into the tool schema the model reads.
+- Decoding is constrained by a grammar compiled from that schema: keys in order, values of the right type, span texts that must be substrings of the input. The output always parses.
+- At every closed choice (a boolean, an enum value, a span's label) each option is decoded and scored by its likelihood under the model; the normalised scores are the probabilities. They are the model's own, so they stay meaningful after training.
+
+`confidence` is the sum of squared probabilities: 1 when the model is sure, `1/k` when it is evenly split. Spans below `threshold` (default 0.5) are dropped.
+
+## Thinking
+
+Needle can write a short derivation before answering. It helps hard questions and refusals, but the answer then follows the argument and the probabilities collapse towards 0 or 1. Typed questions skip it by default; turn it on per model:
 
 ```ts
-import { hunch, q } from "hunch";
+import { hunch } from "hunch";
 
-const Invoice = hunch.task({
-  fields: q.spans("Extract the invoice fields", {
-    vendor: "The company that issued the invoice",
-    amount: "Total amount with currency",
-  }),
-}, "invoices");
-
-// Spans need training; this uses 200 rows of the invoice sample data (about a minute).
-const url = "https://kucukkanat.com/hunch/playground/datasets/invoice-entities/data.jsonl";
-const rows = (await (await fetch(url)).text()).trim().split("\n").map((l) => JSON.parse(l)).slice(0, 200)
-  .map((r) => ({ state: r.state, answers: { fields: r.answers.entities.filter((s: { label: string }) => s.label === "vendor" || s.label === "amount") } }));
-const model = await hunch.train({ base: "hunch-nano", task: Invoice, data: rows });
-
-const state = { email: { subject: "Your invoice", body: "Hello, Lumen Cloud GmbH sends invoice INV-7731 for $2,310.00." } };
-const a = await Invoice.ask(model, state);
-
-for (const s of a.fields.spans) {
-  const value = s.path === "email.body" ? state.email.body : state.email.subject;
-  console.log(s.label, s.path, JSON.stringify(value.slice(s.start, s.end)), s.text === value.slice(s.start, s.end));
-}
+const model = await hunch.load("needle-8");
+model.setDecode({ think: true });
+const r = await model.decide({
+  state: "My parcel has not moved in a week",
+  questions: { team: { type: "choice", instructions: "Which team?", criteria: { payments: "Money", shipping: "Parcels" } } },
+});
+console.log(r.answers.team);
 ```
 
-```text
-vendor email.body "Lumen Cloud GmbH" true
-amount email.body "$2,310.00" true
-```
+## Depth
 
-States longer than the tier's 512-token window are truncated, and the response carries a `TRUNCATED` warning.
+`setDecode({ depth })` uses fewer of the bundle's layers: faster, less accurate. A bundle trained at a depth answers at that depth.
 
-## Spans
+## Warnings
 
-Spans are word-aligned, at most 8 words long and **flat**: overlapping candidates are resolved greedily, highest probability first. `threshold` (default 0.5) sets the minimum probability.
-
-::: warning Zero-shot spans are experimental
-Generic span heads are trained on open NER data on top of a frozen sentence encoder. They find obvious entities but miss most. Train spans on your own labels: on the sample datasets, a few hundred rows reach F1 ≈ 0.97.
-:::
-
-## Response
-
-```json
-{
-  "id": "dec-6f1c2a9e44b10001",
-  "model": "hunch-small",
-  "provider": "hunch",
-  "answers": {
-    "team": { "type": "choice", "choice": "payments",
-              "probabilities": { "payments": 0.93, "shipping": 0.07 }, "confidence": 0.87 }
-  },
-  "usage": { "input_tokens": 35, "output_tokens": 0, "cost": 0 },
-  "warnings": []
-}
-```
-
-`warnings` is a Hunch extension; Jev clients ignore it. See [Errors and warnings](../reference/errors).
+A model trained on a task answers other questions too, but warns `ZERO_SHOT_FALLBACK` for each question that was not part of the training. Pass `strict: true` to get an error instead.
