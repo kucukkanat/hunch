@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/hunch-core", "crates/hunch-cli", "crates/hunch-wasm", "crates/hunch-derive"]
+members = ["crates/hunch-core", "crates/hunch-cli", "crates/hunch-wasm", "crates/hunch-derive", "crates/hunch-needle"]
 
 [workspace.package]
 version = "0.1.0"

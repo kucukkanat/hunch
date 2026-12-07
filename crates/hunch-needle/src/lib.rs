@@ -1,0 +1,14 @@
+//! Needle 3 (Cactus Compute, Apache-2.0) ported to Burn.
+//!
+//! Phase 0 of `docs/plan/needle.md`: a full-sequence float32 forward pass, parity-tested against
+//! the JAX reference (`scripts/needle-ref/dump.py`), running on CPU (`Device::flex()`) and WebGPU.
+
+pub mod config;
+pub mod error;
+pub mod model;
+pub mod weights;
+
+pub use config::Config;
+pub use error::{Error, Result};
+pub use model::{Needle, Trace};
+pub use weights::Checkpoint;
