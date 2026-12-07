@@ -299,3 +299,21 @@ button.jn-tog:hover { color: var(--ink); }
 .jn-more { color: var(--ink-2); }
 .data-split { align-items: stretch; }
 .data-split .pane { padding: 0; background: none; }
+
+/* ---------- explainer + snippets ---------- */
+.explain { background: var(--sheet); border-radius: var(--r); padding: 14px 18px; margin-bottom: 18px; font-size: 14px; color: var(--ink-2); box-shadow: inset 3px 0 0 var(--cobalt); }
+.explain p { margin: 0 0 6px; }
+.explain b { color: var(--ink); }
+.explain ul { margin: 0; padding-left: 18px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 32px; }
+@media (max-width: 920px) { .explain ul { grid-template-columns: 1fr; } }
+.explain code { font-size: 12.5px; background: var(--paper); padding: 1px 5px; border-radius: 3px; }
+.snippet-pane { margin-top: 28px; }
+.snippet-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.snippet-head h3 { margin: 0; }
+.snippet-pane > p.muted { margin: 8px 0 10px; }
+.snippet-pane p code { font-size: 12px; background: var(--paper); padding: 1px 5px; border-radius: 3px; }
+pre.snippet { margin: 0; background: #f6f8fb; border: 1px solid var(--well); border-radius: var(--r); padding: 14px 16px; overflow: auto; max-height: 440px; font-size: 12.5px; line-height: 1.6; }
+.c-kw { color: #b0306a; }
+.c-fn { color: var(--cobalt); font-weight: 500; }
+.c-com { color: var(--ink-3); font-style: italic; }
+.je-tool.copy { min-width: 64px; }

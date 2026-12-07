@@ -5,6 +5,7 @@ import { h, type Child } from "./dom";
 import { jsonBlock, jsonEditor, resetEditorViews } from "./json-editor";
 import { lintQuestions, lintRows, suggestQuestionKey, suggestQuestionValue, suggestRowKey, suggestRowValue } from "./lint";
 import { isObj, parseJson } from "./json";
+import { LANGS, type Lang, highlightSnippet, snippet } from "./snippets";
 
 const svgNS = "http://www.w3.org/2000/svg";
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -69,6 +70,7 @@ const S = {
   opts: { rows: 300, epochs: 30, lr: 0.005, validation: 0.2, spanEpochs: 8 },
   encoding: [0, 0] as [number, number],
   /** Unapplied edits in the "Questions & data" tab. */
+  snippetLang: "ts" as Lang,
   qDraft: undefined as string | undefined,
   rowsDraft: undefined as string | undefined,
 };
@@ -459,7 +461,7 @@ function tabTry(): HTMLElement {
   const q = S.task!.questions;
   const res = S.response;
   const qWarn = new Map((res?.warnings ?? []).filter((w) => w.question).map((w) => [w.question!, w.code]));
-  return h(
+  return h("div", {}, h(
     "div",
     { class: "split" },
     h(
@@ -471,7 +473,10 @@ function tabTry(): HTMLElement {
         text: S.input,
         label: "State: plain text, or JSON for structured input",
         minHeight: "240px",
-        onChange: (t) => (S.input = t),
+        onChange: (t) => {
+          S.input = t;
+          scheduleSnippet();
+        },
         onKeydown: (e) => {
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
             e.preventDefault();
@@ -497,7 +502,82 @@ function tabTry(): HTMLElement {
         ? h("div", {}, Object.entries(res.answers).map(([k, a]) => renderAnswer(k, q[k], a, qWarn.get(k))), h("details", { class: "raw" }, h("summary", {}, "Raw response (Jev-compatible JSON)"), jsonBlock(JSON.stringify(res, null, 2))))
         : h("div", { class: "empty" }, S.info ? "Ask to see answers." : "Load a model to start."),
     ),
+  ), snippetPane());
+}
+
+// ---------------------------------------------------------------------------------------------
+// rendering: "use it in your code"
+// ---------------------------------------------------------------------------------------------
+function snippetText(lang: Lang): string {
+  const name = S.info?.name ?? S.models.find((m) => m.tier === S.tier)?.name ?? "hunch-small";
+  const trained = !!S.report && S.useTuned;
+  return snippet(lang, {
+    taskName: S.task!.name,
+    questions: S.task!.questions,
+    state: parseInput(),
+    model: trained ? `${S.info?.name ?? "model"}-${S.task!.name}.hunch` : name,
+    trained,
+  });
+}
+
+function paintSnippet() {
+  const code = document.getElementById("snippet-code");
+  if (code && S.task) code.innerHTML = highlightSnippet(S.snippetLang, snippetText(S.snippetLang));
+}
+
+let snippetTimer = 0;
+function scheduleSnippet() {
+  clearTimeout(snippetTimer);
+  snippetTimer = window.setTimeout(paintSnippet, 120);
+}
+
+function snippetPane(): HTMLElement {
+  const copy = h("button", { type: "button", class: "je-tool copy" }, "Copy") as HTMLButtonElement;
+  copy.addEventListener("click", async () => {
+    const text = snippetText(S.snippetLang);
+    try {
+      await navigator.clipboard.writeText(text);
+      copy.textContent = "Copied";
+    } catch {
+      // Clipboard blocked (e.g. insecure context): select the code so Cmd/Ctrl+C works.
+      const range = document.createRange();
+      range.selectNodeContents(document.getElementById("snippet-code")!);
+      getSelection()?.removeAllRanges();
+      getSelection()?.addRange(range);
+      if (document.execCommand("copy")) {
+        getSelection()?.removeAllRanges();
+        copy.textContent = "Copied";
+      } else copy.textContent = "Selected: press Cmd/Ctrl+C";
+    }
+    setTimeout(() => (copy.textContent = "Copy"), 1600);
+  });
+  const trained = !!S.report && S.useTuned;
+  const note: Record<Lang, Child> = {
+    ts: [
+      "Install with ",
+      h("code", {}, "npm install https://kucukkanat.com/hunch/hunch.tgz"),
+      trained ? ". It loads the model you trained here: use Download .hunch on the Train tab." : ". In the browser, pass the model bytes to hunch.load instead of a name.",
+    ],
+    http: ["Needs the ", h("a", { href: "../guide/install" }, "hunch CLI"), trained ? ", serving the .hunch you downloaded from the Train tab." : ". The server binds to 127.0.0.1 and has no authentication."],
+    cli: ["Needs the ", h("a", { href: "../guide/install" }, "hunch CLI"), trained ? ", deciding with the .hunch you downloaded from the Train tab." : "."],
+  };
+  const code = h("pre", { id: "snippet-code", class: "snippet" });
+  const pane = h(
+    "div",
+    { class: "pane snippet-pane" },
+    h(
+      "div",
+      { class: "snippet-head" },
+      h("h3", {}, "Use it in your code"),
+      h("div", { class: "seg", role: "group", "aria-label": "Snippet language" }, (Object.keys(LANGS) as Lang[]).map((l) => h("button", { type: "button", "aria-pressed": S.snippetLang === l, onclick: () => { S.snippetLang = l; render(); } }, LANGS[l]))),
+      h("span", { class: "je-sp" }),
+      copy,
+    ),
+    h("p", { class: "muted" }, "The questions and state above, ready to paste. It updates as you edit the state. ", note[S.snippetLang]),
+    code,
   );
+  code.innerHTML = highlightSnippet(S.snippetLang, snippetText(S.snippetLang));
+  return pane;
 }
 
 function num(key: keyof typeof S.opts, label: string, step: number) {
@@ -593,6 +673,19 @@ function tabData(): HTMLElement {
   return h(
     "div",
     {},
+    h(
+      "div",
+      { class: "explain" },
+      h("p", {}, h("b", {}, "Questions are the form; rows are filled-in copies of it."), " Each row's ", h("code", {}, "state"), " is the input and its ", h("code", {}, "answers"), " are the correct labels, keyed by question name. A row only says ", h("code", {}, '"team": "payments"'), "; the questions say what that means:"),
+      h(
+        "ul",
+        {},
+        h("li", {}, h("b", {}, "The kind of answer."), " noul (yes/no), choice, score or spans decides what each question outputs."),
+        h("li", {}, h("b", {}, "Every allowed option,"), " including ones no row happens to use, and the order of score levels."),
+        h("li", {}, h("b", {}, "The meaning, in words."), " Instructions and descriptions are what the model reads to answer before any training (the zero-shot column on Train)."),
+        h("li", {}, h("b", {}, "The contract for later."), " New states arrive without answers, so you ask with the same questions; they are saved with the trained model."),
+      ),
+    ),
     h("div", { class: "split data-split" }, h("div", { class: "pane" }, qEd.el), h("div", { class: "pane" }, rowsEd.el)),
     h(
       "div",
