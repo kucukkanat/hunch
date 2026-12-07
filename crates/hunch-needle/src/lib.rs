@@ -3,6 +3,7 @@
 //! Phase 0 of `docs/plan/needle.md`: a full-sequence float32 forward pass, parity-tested against
 //! the JAX reference (`scripts/needle-ref/dump.py`), running on CPU (`Device::flex()`) and WebGPU.
 
+pub mod bundle;
 pub mod config;
 pub mod error;
 pub mod generate;
