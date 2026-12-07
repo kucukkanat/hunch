@@ -1,0 +1,47 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>hunch webgpu debug</title>
+<pre id="out">running…</pre>
+<script type="module">
+  window.__errors = [];
+  window.__warns = [];
+  const orig = console.error.bind(console);
+  console.error = (...a) => { if (window.__errors.length < 5) window.__errors.push(a.map(String).join(" ")); orig(...a); };
+  const ow = console.warn.bind(console);
+  console.warn = (...a) => { if (window.__warns.length < 8) window.__warns.push(a.map(String).join(" ").slice(0, 3000)); ow(...a); };
+  // Capture WGSL compilation messages directly.
+  if (navigator.gpu) {
+    const orig = GPUDevice.prototype.createShaderModule;
+    window.__shader = [];
+    GPUDevice.prototype.createShaderModule = function (desc) {
+      const m = orig.call(this, desc);
+      m.getCompilationInfo().then((info) => {
+        const errs = info.messages.filter((x) => x.type === "error");
+        if (errs.length && window.__shader.length < 3) {
+          const lines = desc.code.split("\n");
+          window.__shader.push({ label: desc.label, msgs: errs.map((e) => `${e.lineNum}:${e.linePos} ${e.message} | ${lines[e.lineNum - 1]}`) });
+        }
+      });
+      return m;
+    };
+  }
+  import { hunch } from "hunch";
+  const out = document.getElementById("out");
+  const log = (s) => (out.textContent += "\n" + s);
+  try {
+    const bytes = new Uint8Array(await (await fetch("./models/needle-4.hunch")).arrayBuffer());
+    let t = performance.now();
+    const model = await hunch.load(bytes, { gpu: new URLSearchParams(location.search).get("gpu") !== "0" });
+    log(`loaded in ${(performance.now() - t).toFixed(0)} ms, device ${model.info.device}`);
+    t = performance.now();
+    const r = await model.decide({ state: "Ana was charged twice", questions: { team: { type: "choice", instructions: "Which team?", criteria: { payments: "Charges", shipping: "Parcels" } } } });
+    log(`decide ${(performance.now() - t).toFixed(0)} ms: ${JSON.stringify(r.answers)}`);
+    t = performance.now();
+    const r2 = await model.decide({ state: "Where is my parcel?", questions: { team: { type: "choice", instructions: "Which team?", criteria: { payments: "Charges", shipping: "Parcels" } } } });
+    log(`decide (warm) ${(performance.now() - t).toFixed(0)} ms: ${JSON.stringify(r2.answers.team)}`);
+    window.__done = true;
+  } catch (e) {
+    log("ERROR " + (e?.message ?? e));
+    window.__done = true;
+  }
+</script>

@@ -11,7 +11,7 @@ export interface SnippetInput {
   taskName: string;
   questions: Questions;
   state: unknown;
-  /** Model to load: a model name ("hunch-nano") or a downloaded .hunch file. */
+  /** Model to load: a model name ("needle-8") or a downloaded .hunch file. */
   model: string;
   trained: boolean;
 }

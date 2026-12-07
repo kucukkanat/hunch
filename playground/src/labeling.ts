@@ -1153,7 +1153,7 @@ export function dataTab(ctx: DataCtx): HTMLElement {
       "Export training data",
       [
         h("p", {}, "Two files, the same shape as the sample datasets. Train with them from the CLI or the SDK:"),
-        jsonBlock(`hunch train hunch-nano --task task.json --data data.jsonl -o ${ctx.taskName}.hunch`, "pre"),
+        jsonBlock(`hunch train needle-8 --task task.json --data data.jsonl -o ${ctx.taskName}.hunch`, "pre"),
         h("p", { class: "muted small" }, `${plural(R().length, "row")}, ${plural(names().length, "question")}.`),
       ],
       (close) => [

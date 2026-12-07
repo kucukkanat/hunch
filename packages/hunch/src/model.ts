@@ -54,7 +54,7 @@ export interface CallOptions {
 }
 
 export interface LoadOptions {
-  /** Run on WebGPU when available (default true in the browser, false in Bun/Node). */
+  /** Run on WebGPU when the browser supports it (default true; Bun/Node always use the CPU). */
   gpu?: boolean;
 }
 
@@ -173,6 +173,21 @@ function cacheDir(): string {
 const isServer = typeof process !== "undefined" && !!process.versions?.node;
 
 /**
+ * Whether this browser can run Hunch on WebGPU. The GPU kernels need the `subgroups` feature
+ * (Chrome and Edge 128+ on most GPUs); elsewhere Hunch runs on the CPU.
+ */
+export async function webgpuSupported(): Promise<boolean> {
+  if (isServer || !hasWebGpu()) return false;
+  try {
+    const gpu = (navigator as unknown as { gpu: { requestAdapter(): Promise<{ features: Set<string> } | null> } }).gpu;
+    const adapter = await gpu.requestAdapter();
+    return !!adapter?.features.has("subgroups");
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Load a model from bytes, a file path, or a model name (Bun/Node: resolved to
  * `$HUNCH_HOME/<name>.hunch`, default `~/.cache/hunch`). Never touches the network.
  */
@@ -196,7 +211,7 @@ export async function load(source: ModelSource, opts: LoadOptions = {}): Promise
   } else {
     bytes = source instanceof Uint8Array ? source : new Uint8Array(source);
   }
-  const gpu = opts.gpu ?? (!isServer && hasWebGpu());
+  const gpu = (opts.gpu ?? true) && (await webgpuSupported());
   try {
     return new Model(await WasmModel.load(bytes, gpu));
   } catch (e) {

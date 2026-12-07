@@ -17,3 +17,4 @@ hunch-derive = { path = "../hunch-derive", optional = true }
 default = ["derive"]
 derive = ["dep:hunch-derive"]
 wgpu = ["hunch-needle/wgpu"]
+autotune = ["hunch-needle/autotune"]

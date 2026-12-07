@@ -47,7 +47,7 @@ function call<T = any>(msg: Record<string, unknown>, onProgress?: (p: any) => vo
 // ---------------------------------------------------------------------------------------------
 // state
 // ---------------------------------------------------------------------------------------------
-interface ModelEntry { tier: string; name: string; parts: string[]; bytes: number; source: string; dim: number; layers: number }
+interface ModelEntry { tier: string; name: string; parts: string[]; bytes: number; source: string; layers: number; quant?: string }
 interface DatasetEntry { name: string; title: string; description: string; examples: number }
 interface Task { name: string; title: string; description: string; questions: Questions }
 
@@ -69,13 +69,16 @@ const S = {
   report: undefined as TrainReport | undefined,
   trainedFor: "",
   training: false,
-  curves: {} as Record<string, Progress[]>,
+  curve: [] as Progress[],
+  /** Run on WebGPU when the browser has it. */
+  gpu: true,
+  /** WebGPU with the features Hunch needs (checked at boot). */
+  gpuSupported: false,
   useTuned: true,
   error: "",
   status: "",
   progress: 0,
-  opts: { rows: 300, epochs: 30, lr: 0.005, validation: 0.2, spanEpochs: 8 },
-  encoding: [0, 0] as [number, number],
+  opts: { rows: 160, epochs: 3, lr: 0.001, batchSize: 8, validation: 0.2 },
   /** The data shown came from this browser's saved edits, not the sample files. */
   restored: false,
   /** Unapplied edits in the JSON view of "Training data". */
@@ -102,10 +105,22 @@ const CUSTOM_ROWS: Example[] = [
 
 const app = document.getElementById("app")!;
 
+/** WebGPU with `subgroups`, which Hunch's GPU kernels need (same check as `hunch.webgpuSupported`). */
+async function webgpuSupported(): Promise<boolean> {
+  const gpu = (navigator as unknown as { gpu?: { requestAdapter(): Promise<{ features: Set<string> } | null> } }).gpu;
+  try {
+    return !!(await gpu?.requestAdapter())?.features.has("subgroups");
+  } catch {
+    return false;
+  }
+}
+
 // ---------------------------------------------------------------------------------------------
 // data loading
 // ---------------------------------------------------------------------------------------------
 async function boot() {
+  S.gpuSupported = await webgpuSupported();
+  S.gpu = S.gpuSupported;
   try {
     const [models, datasets] = await Promise.all([
       fetch("./models/index.json").then((r) => (r.ok ? r.json() : [])),
@@ -118,7 +133,7 @@ async function boot() {
   }
   render();
   if (S.datasets.length) await selectDataset(S.datasets[0].name);
-  const first = S.models.find((m) => m.tier === "nano") ?? S.models[0];
+  const first = S.models.find((m) => m.tier === "needle-8") ?? S.models[0];
   if (first) loadModel(first.tier);
   else {
     S.status = "No models found. Run scripts/build-models.sh, then reload.";
@@ -162,7 +177,7 @@ async function selectDataset(name: string, fresh = false) {
   if (fresh) localStorage.removeItem(saveKey(name));
   if (S.trainedFor && S.trainedFor !== name) {
     S.report = undefined;
-    S.curves = {};
+    S.curve = [];
     S.trainedFor = "";
     call({ type: "reset" });
   }
@@ -217,7 +232,7 @@ async function loadModel(tier: string) {
   S.loading = true;
   S.info = undefined;
   S.report = undefined;
-  S.curves = {};
+  S.curve = [];
   S.trainedFor = "";
   S.response = undefined;
   S.status = `Downloading ${m.name}`;
@@ -225,17 +240,17 @@ async function loadModel(tier: string) {
   render();
   try {
     const parts = m.parts.map((u) => new URL(u, location.href).href);
-    const r = await call({ type: "load", parts, bytes: m.bytes }, (p) => {
+    const r = await call({ type: "load", parts, bytes: m.bytes, gpu: S.gpu }, (p) => {
       if (p.phase === "download") {
         S.progress = p.done / p.total;
         S.status = `Downloading ${m.name}: ${(p.done / 1e6).toFixed(1)} of ${(p.total / 1e6).toFixed(1)} MB`;
       } else {
-        S.status = `Starting ${m.name}`;
+        S.status = `Starting ${m.name} on ${S.gpu ? "WebGPU" : "CPU"} (compiling kernels the first time)`;
       }
       renderStatus();
     });
     S.info = r.info;
-    S.status = `${m.name} ready`;
+    S.status = `${m.name} ready on ${r.info.device === "webgpu" ? "WebGPU" : "CPU"} (${(r.ms / 1000).toFixed(1)} s)`;
     S.progress = 1;
     S.loading = false;
     render();
@@ -272,8 +287,7 @@ function sample<T>(rows: T[], n: number): T[] {
 async function train() {
   if (!S.info || !S.task || S.training) return;
   S.training = true;
-  S.encoding = [0, 0];
-  S.curves = {};
+  S.curve = [];
   S.report = undefined;
   S.error = "";
   render();
@@ -282,9 +296,7 @@ async function train() {
       { type: "train", task: S.task.name, questions: S.task.questions, examples: sample(S.rows, S.opts.rows), opts: S.opts },
       (p) => {
         if (p.phase !== "train") return;
-        const pr: Progress = p.progress;
-        if (pr.question === "(encoding)") S.encoding = [pr.epoch, pr.epochs];
-        else (S.curves[pr.question] ??= []).push(pr);
+        S.curve.push(p.progress as Progress);
         renderCurves();
       },
     );
@@ -329,7 +341,7 @@ function verdict(name: string, a: Answer): HTMLElement | null {
   return h("span", { class: `verdict ${ok ? "ok" : "no"}` }, ok ? `matches label (${label})` : `label is ${label}`);
 }
 
-const WARN_TEXT: Record<string, string> = { ZERO_SHOT_FALLBACK: "zero-shot fallback", NO_SPAN_HEAD: "this tier has no zero-shot span head: train to extract" };
+const WARN_TEXT: Record<string, string> = { ZERO_SHOT_FALLBACK: "zero-shot fallback" };
 
 function renderAnswer(name: string, q: Questions[string], a: Answer, warn?: string): HTMLElement {
   const head = h("header", {}, h("b", {}, name), h("span", {}, q.instructions), warn && h("span", { class: "warn" }, WARN_TEXT[warn] ?? warn), verdict(name, a));
@@ -407,13 +419,13 @@ function sparkline(points: Progress[]): SVGElement {
   svg.setAttribute("viewBox", "0 0 200 64");
   svg.setAttribute("preserveAspectRatio", "none");
   svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", "training loss per epoch");
+  svg.setAttribute("aria-label", "training loss per step");
   if (points.length) {
-    const total = points[0].epochs;
+    const total = points[0].total;
     const ys = points.map((p) => Math.log10(Math.max(p.loss, 1e-5)));
     const max = Math.max(...ys);
     const min = Math.min(...ys, max - 1);
-    const d = points.map((p, i) => `${i ? "L" : "M"}${((p.epoch - 1) / Math.max(1, total - 1)) * 196 + 2},${60 - ((ys[i] - min) / (max - min || 1)) * 56}`).join(" ");
+    const d = points.map((p, i) => `${i ? "L" : "M"}${((p.step - 1) / Math.max(1, total - 1)) * 196 + 2},${60 - ((ys[i] - min) / (max - min || 1)) * 56}`).join(" ");
     const path = document.createElementNS(svgNS, "path");
     path.setAttribute("d", d);
     path.setAttribute("fill", "none");
@@ -428,16 +440,21 @@ function sparkline(points: Progress[]): SVGElement {
 function renderCurves() {
   const el = document.getElementById("curves");
   if (!el) return;
-  const [done, total] = S.encoding;
-  const enc = total && S.training && !Object.keys(S.curves).length
-    ? [h("div", { class: "curve" }, h("b", {}, "Encoding examples"), h("span", { class: "muted" }, `${done} of ${total}`), h("div", { class: "bar", style: { width: "100%", marginTop: "18px" } }, h("i", { style: { width: pct(done / total) } })))]
-    : [];
+  const pts = S.curve;
+  if (!pts.length) {
+    el.replaceChildren(...(S.training ? [h("div", { class: "curve" }, h("b", {}, "Preparing"), h("span", { class: "muted" }, "measuring the zero-shot baseline, then training"))] : []));
+    return;
+  }
+  const last = pts[pts.length - 1];
   el.replaceChildren(
-    ...enc,
-    ...Object.entries(S.curves).map(([q, pts]) => {
-      const last = pts[pts.length - 1];
-      return h("div", { class: "curve" }, h("b", {}, q), h("span", { class: "muted" }, `epoch ${last.epoch}/${last.epochs}, loss ${last.loss.toFixed(4)}`), sparkline(pts));
-    }),
+    h(
+      "div",
+      { class: "curve" },
+      h("b", {}, "LoRA adapter"),
+      h("span", { class: "muted" }, `step ${last.step}/${last.total}, epoch ${last.epoch + 1}/${last.epochs}, loss ${last.loss.toFixed(4)}`),
+      h("div", { class: "bar", style: { width: "100%", marginTop: "8px" } }, h("i", { style: { width: pct(last.step / last.total) } })),
+      sparkline(pts),
+    ),
   );
 }
 
@@ -486,7 +503,7 @@ function renderReport(r: TrainReport): HTMLElement {
     h("h3", {}, `Validation on ${r.validation_examples} held-out examples (trained on ${r.train_examples})`),
     h("table", { class: "metrics" }, h("tr", {}, ["question", "metric", "zero-shot", "trained", "change", "calibration / detail"].map((t) => h("th", {}, t))), rows),
     confs.length ? h("div", { class: "confs" }, confs) : null,
-    h("p", { class: "muted" }, "Zero-shot spans need the generic span head; tiers without one show n/a. ECE is expected calibration error: lower means probabilities you can trust as thresholds."),
+    h("p", { class: "muted" }, "Zero-shot is the base model before training. Probabilities come from the model scoring each option itself; ECE is expected calibration error: lower means probabilities you can trust as thresholds."),
   );
 }
 
@@ -551,7 +568,7 @@ function tabTry(): HTMLElement {
 // rendering: "use it in your code"
 // ---------------------------------------------------------------------------------------------
 function snippetText(lang: Lang): string {
-  const name = S.info?.name ?? S.models.find((m) => m.tier === S.tier)?.name ?? "hunch-small";
+  const name = S.info?.name ?? S.models.find((m) => m.tier === S.tier)?.name ?? "needle-8";
   const trained = !!S.report && S.useTuned;
   return snippet(lang, {
     taskName: S.task!.name,
@@ -654,14 +671,14 @@ function trainPanel(): HTMLElement {
       h("button", { class: "btn", disabled: !S.info || S.training || !S.rows.length, onclick: train, title: S.info ? "" : "Load a model first" }, S.training ? "Training…" : `Train on ${n} ${n === 1 ? "row" : "rows"}`),
       S.report && !S.training && h("button", { class: "btn ghost", onclick: download }, "Download .hunch"),
       S.report && !S.training && h("button", { class: "btn ghost", onclick: () => { S.tab = "try"; S.useTuned = true; render(); window.scrollTo({ top: 0 }); ask(); } }, "Try the trained model →"),
-      h("span", { class: "muted small train-note" }, S.info ? `${S.info.name} · the encoder stays frozen; small heads train on top, in this tab, nothing is uploaded.` : "Load a model (top bar) to train."),
+      h("span", { class: "muted small train-note" }, S.info ? `${S.info.name} · a LoRA adapter trains on Needle 3 in this tab, on ${S.info.device === "webgpu" ? "WebGPU" : "CPU"}; nothing is uploaded.` : "Load a model (top bar) to train."),
     ),
     h(
       "details",
       { class: "train-settings", open: trainSettingsOpen, ontoggle: (e: Event) => (trainSettingsOpen = (e.target as HTMLDetailsElement).open) },
       h("summary", {}, "Settings"),
-      h("div", { class: "settings" }, num("rows", "Rows to use", 50), num("epochs", "Epochs", 1), num("spanEpochs", "Span epochs", 1), num("lr", "Learning rate", 0.001), num("validation", "Held out", 0.05)),
-      h("p", { class: "muted small" }, `Uses an evenly spread ${n} of ${S.rows.length} rows; "held out" rows are kept back to score the model on examples it never saw. Nano trains 300 rows in about half a minute.`),
+      h("div", { class: "settings" }, num("rows", "Rows to use", 16), num("epochs", "Epochs", 1), num("batchSize", "Batch size", 1), num("lr", "Learning rate", 0.0005), num("validation", "Held out", 0.05)),
+      h("p", { class: "muted small" }, `Uses an evenly spread ${n} of ${S.rows.length} rows; "held out" rows are kept back to score the model on examples it never saw. Smaller models (fewer layers) train faster; WebGPU is several times faster than CPU.`),
     ),
     trainWarning(),
     h("div", { id: "curves", class: "curves" }),
@@ -832,6 +849,23 @@ function renderPage() {
   const tiers = S.models.map((m) =>
     h("button", { "aria-pressed": S.tier === m.tier, disabled: S.loading, onclick: () => loadModel(m.tier), title: m.source }, m.tier, h("small", {}, `${(m.bytes / 1e6).toFixed(0)} MB, ${m.layers} layers`)),
   );
+  const hasGpu = S.gpuSupported;
+  const gpuToggle = h(
+    "button",
+    {
+      type: "button",
+      class: `tid-toggle${S.gpu ? " on" : ""}`,
+      disabled: !hasGpu || S.loading,
+      title: hasGpu ? "Run on WebGPU (reloads the model)" : "This browser's WebGPU lacks subgroups (or WebGPU altogether); running on CPU",
+      onclick: () => {
+        S.gpu = !S.gpu;
+        const t = S.tier;
+        S.tier = "";
+        loadModel(t);
+      },
+    },
+    S.gpu ? "WebGPU" : "CPU",
+  );
   const types = (name: string) => {
     if (name === "custom") return ["choice", "noul", "spans"];
     if (S.ds === name && S.task) return [...new Set(Object.values(S.task.questions).map((q) => q.type))];
@@ -843,7 +877,7 @@ function renderPage() {
       "header",
       { class: "top" },
       h("a", { class: "brand", href: "../" }, h("b", {}, "hunch"), h("span", {}, "playground")),
-      h("div", { class: "tiers", role: "group", "aria-label": "Model tier" }, tiers),
+      h("div", { class: "tiers", role: "group", "aria-label": "Model tier" }, tiers, gpuToggle),
       h("div", { id: "status", class: "status", "aria-live": "polite" }),
       h("nav", {}, h("button", { type: "button", class: `tid-toggle${inspectorOn() ? " on" : ""}`, title: "Show the data-testid of every element (Alt+Shift+T). Alt+click or C copies the one under the pointer.", onclick: () => { setInspector(!inspectorOn()); render(); } }, "Test IDs"), h("a", { href: "../" }, "Docs"), h("a", { href: "https://github.com/kucukkanat/hunch" }, "GitHub")),
     ),

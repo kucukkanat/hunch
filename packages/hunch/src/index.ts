@@ -10,7 +10,7 @@
  * a.team.choice; // "payments" | "shipping"
  * ```
  */
-import { load, Model, type ModelSource, type TrainOptions } from "./model.js";
+import { load, Model, webgpuSupported, type ModelSource, type TrainOptions } from "./model.js";
 import { task, Task, q } from "./task.js";
 import { teacher, distill, type Teacher, type TeacherOptions } from "./teacher.js";
 import { feedback, fileStore, memoryStore, sqliteStore } from "./feedback.js";
@@ -55,6 +55,7 @@ async function train<Q extends Questions>(cfg: TrainConfig<Q>): Promise<TrainedM
 
 export const hunch = {
   load,
+  webgpuSupported,
   task,
   train,
   init,
@@ -75,7 +76,7 @@ export const hunch = {
 };
 
 export default hunch;
-export { q, Task, Model, load, task, train, feedback, HunchError };
+export { q, Task, Model, load, task, train, feedback, HunchError, webgpuSupported };
 export type * from "./types.js";
 export type { TrainOptions, ModelSource, DecodeOptions, CallOptions, LoadOptions } from "./model.js";
 export type { Teacher, TeacherConfig, TeacherOptions } from "./teacher.js";
