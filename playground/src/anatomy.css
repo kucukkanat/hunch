@@ -1,0 +1,81 @@
+/* ---------- anatomy of a row: annotated row + question, linked names ---------- */
+.anatomy { container-type: inline-size; margin-top: 12px; display: grid; gap: 10px; }
+.an-note { margin: 0; font-size: 12.5px; color: #8a5a00; background: #fff6dc; border-radius: 4px; padding: 4px 8px; }
+.an-key { margin: 0; font-size: 12.5px; color: var(--ink-2); }
+
+.an-grid { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.an-gutter { display: none; }
+.an-panel { margin: 0; min-width: 0; background: var(--paper); border-radius: var(--r); padding: 10px 12px; }
+.an-panel figcaption { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; font-size: 13px; }
+.an-panel figcaption small { color: var(--ink-3); font-size: 12px; }
+.an-row { border-top: 3px solid #8cc2ff; }
+.an-q { border-top: 3px solid #c9b6ff; }
+
+/* lines: code + callouts. Each line is `display: contents` so codes and callouts share columns */
+.an-lines { display: grid; grid-template-columns: max-content minmax(140px, 1fr); column-gap: 14px; row-gap: 1px; overflow-x: auto; align-items: start; }
+.an-line { display: contents; }
+.an-line.dim > * { opacity: .5; }
+.an-code { grid-column: 1; white-space: pre; font: 12.5px/22px var(--mono); padding-left: calc(var(--d, 0) * 2ch); }
+.an-calls { grid-column: 2; display: flex; flex-direction: column; gap: 1px; padding: 3px 0; }
+.an-call { font-size: 11.5px; line-height: 1.35; color: var(--ink-2); border-left: 2px solid var(--role-fixed); padding-left: 6px; }
+.an-call b { font: 600 11.5px var(--mono); }
+.an-call.fixed b { color: var(--role-fixed); }
+.an-call.enum { border-color: var(--cobalt); }
+.an-call.enum b { color: var(--cobalt); }
+.an-call.name { border-color: var(--role-name); }
+.an-call.name b { color: var(--role-name); }
+.an-call.content { border-color: var(--role-content); }
+.an-call.content b { color: var(--role-content); }
+.an-call.bad { border-color: var(--bad); color: var(--bad); }
+
+/* tokens, colored by role */
+.an-tok { border-radius: 3px; }
+.an-tok[tabindex] { cursor: help; }
+.an-tok:focus-visible { outline-offset: 0; }
+.an-p { color: var(--ink-3); }
+.an-fixed { color: var(--role-fixed); font-weight: 700; }
+.an-enum { color: var(--cobalt); font-weight: 600; }
+.an-name { color: var(--role-name); background: var(--role-name-bg); font-weight: 600; padding: 0 1px; }
+.an-content { color: var(--role-content); }
+
+.an-badge { display: inline-grid; place-items: center; width: 15px; height: 15px; margin: 0 2px 0 3px; border-radius: 50%; background: var(--role-name); color: #fff; font: 700 9.5px/1 var(--sans); vertical-align: 1px; }
+.an-badge.link-on { outline: none; background: var(--role-name) !important; box-shadow: 0 0 0 2px var(--role-name-bg); }
+
+/* connectors: only drawn when the panels sit side by side (JS adds .side) */
+.an-svg { position: absolute; inset: 0; pointer-events: none; overflow: visible; display: none; }
+.an-grid.side .an-svg { display: block; }
+.an-svg .an-wire { fill: none; stroke: var(--role-name); stroke-width: 1.6; opacity: .6; }
+.an-svg .an-wire.w2 { stroke-dasharray: 5 3; }
+.an-svg .an-wire.link-on { opacity: 1; stroke-width: 2.6; outline: none; }
+.an-svg .an-dot { fill: var(--role-name); }
+
+/* wide: row | wires | question, with callouts on the outer sides */
+@container (min-width: 980px) {
+  .an-grid { grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1fr); gap: 0; }
+  .an-gutter { display: block; }
+  .an-row .an-lines { grid-template-columns: minmax(120px, 1fr) max-content; }
+  .an-row .an-code { grid-column: 2; }
+  .an-row .an-calls { grid-column: 1; text-align: right; }
+  .an-row .an-call { border-left: 0; padding-left: 0; border-right: 2px solid var(--role-fixed); padding-right: 6px; }
+  .an-row .an-call.enum { border-color: var(--cobalt); }
+  .an-row .an-call.name { border-color: var(--role-name); }
+  .an-row .an-call.content { border-color: var(--role-content); }
+  .an-row .an-call.bad { border-color: var(--bad); }
+}
+
+/* phone: callouts go under their line */
+@container (max-width: 520px) {
+  .an-lines { display: block; }
+  .an-line { display: block; }
+  .an-line.dim { opacity: .5; }
+  .an-line.dim > * { opacity: 1; }
+  .an-calls { padding: 0 0 4px calc(var(--d, 0) * 2ch + 4px); }
+  .an-calls:empty { display: none; }
+  .an-panel { padding: 8px 10px; }
+}
+
+.an-pick { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.an-pick small { color: var(--ink-3); margin-right: 4px; }
+
+/* toggle in the explainer */
+.ex-anat { margin-top: 10px; }
