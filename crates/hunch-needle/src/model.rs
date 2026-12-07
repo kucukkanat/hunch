@@ -45,54 +45,39 @@ fn rms_unit<const D: usize>(x: Tensor<D>) -> Tensor<D> {
     x.div(rms)
 }
 
-/// Shift `[B, T, C]` right along time by `k`, zero-filling the front.
-fn shift_right(x: Tensor<3>, k: usize) -> Tensor<3> {
-    if k == 0 {
-        return x;
-    }
-    let [b, t, c] = x.dims();
-    if k >= t {
-        return x.zeros_like();
-    }
-    let zeros = Tensor::zeros([b, k, c], &x.device());
-    Tensor::cat(vec![zeros, x.narrow(1, 0, t - k)], 1)
-}
-
-/// Causal depthwise conv: `sum_j taps[j] * shift_right(x, j * dilation)`.
+/// Causal depthwise conv: `sum_j taps[j] * shift_right(x, j * dilation)`, from one padded copy.
 fn causal_taps(x: Tensor<3>, taps: &Tensor<2>, dilation: usize) -> Tensor<3> {
     let [n, c] = taps.dims();
+    let [b, t, _] = x.dims();
+    let pad = (n - 1) * dilation;
+    let xp = Tensor::cat(vec![Tensor::zeros([b, pad, c], &x.device()), x], 1);
     (0..n)
-        .map(|j| {
-            let w = taps.clone().narrow(0, j, 1).reshape([1, 1, c]);
-            shift_right(x.clone(), j * dilation) * w
-        })
+        .map(|j| xp.clone().narrow(1, pad - j * dilation, t) * taps.clone().narrow(0, j, 1).reshape([1, 1, c]))
         .reduce(|a, b| a + b)
         .unwrap()
 }
 
-fn logsumexp(x: Tensor<4>, dim: usize) -> Tensor<4> {
-    let m = x.clone().max_dim(dim);
-    x.sub(m.clone()).exp().sum_dim(dim).log().add(m)
-}
-
 /// Doubly-stochastic projection of `[.., n, n]` logits.
-fn sinkhorn(mut l: Tensor<4>) -> Tensor<4> {
+///
+/// The reference alternates log-space row/column normalisation. Exponentiating once and
+/// alternating plain row/column division is the same map with far fewer reductions; the
+/// logits are bounded (`a_res * res + b_res`), so `exp` cannot overflow.
+fn sinkhorn(l: Tensor<4>) -> Tensor<4> {
+    // Subtracting the row max first keeps exp in range without changing the result.
+    let mut k = l.clone().sub(l.max_dim(3)).exp();
     for _ in 0..SINKHORN_ITERS {
-        l = l.clone() - logsumexp(l, 3);
-        l = l.clone() - logsumexp(l, 2);
+        k = k.clone().div(k.sum_dim(3));
+        k = k.clone().div(k.sum_dim(2));
     }
-    l.exp()
+    k
 }
 
 struct Attention {
-    q: Tensor<2>,
-    k: Tensor<2>,
-    v: Tensor<2>,
-    gate: Tensor<2>,
+    /// `[q | k | v | gate]` projections side by side: one matmul instead of four.
+    qkvg: Tensor<2>,
     out: Tensor<2>,
-    q_taps: Tensor<2>,
-    k_taps: Tensor<2>,
-    v_taps: Tensor<2>,
+    /// `[q | k | v]` conv taps side by side.
+    qkv_taps: Tensor<2>,
     q_norm: Tensor<1>,
     k_norm: Tensor<1>,
 }
@@ -106,12 +91,13 @@ struct HadamardMlp {
     d4: Tensor<1>,
     cond_u: Tensor<2>,
     cond_v: Tensor<2>,
+    /// Packed parameters for the fused GPU kernel: `[d1, d2, b2, d3, d4]` and the six factors.
+    packed: Option<(Tensor<2>, Tensor<3>)>,
 }
 
 struct Mhc {
-    phi_pre: Tensor<2>,
-    phi_post: Tensor<2>,
-    phi_res: Tensor<2>,
+    /// `[phi_pre | phi_post | phi_res]`: one matmul instead of three.
+    phi: Tensor<2>,
     b_pre: Tensor<1>,
     b_post: Tensor<1>,
     b_res: Tensor<2>,
@@ -148,6 +134,10 @@ pub struct Needle {
     engrams: Vec<Engram>,
     perm1: Tensor<1, Int>,
     perm2: Tensor<1, Int>,
+    /// Both permutations as floats `[2, n]`, for the fused kernel.
+    perms_f: Tensor<2>,
+    /// Use the custom CubeCL kernels (any non-Flex device when built with `wgpu`).
+    fused: bool,
 }
 
 /// Intermediate values for parity checks.
@@ -171,19 +161,20 @@ impl Needle {
         let s = "stack/layers/block";
         let scalar = |n: &str, l: usize| -> Result<f32> { Ok(g(n)?.data[l]) };
 
+        let fused = cfg!(feature = "wgpu") && *device != Device::flex() && cfg.mhc_lanes == 4 && gpu_shapes_ok(&cfg);
         let mut layers = Vec::with_capacity(cfg.num_layers);
         for l in 0..cfg.num_layers {
             let a = |n: &str| at(&format!("{s}/self_attn/{n}"), l);
             let h = |n: &str| at(&format!("{s}/hadamard_mlp/{n}"), l);
             let attn = Attention {
-                q: up(dev, &a("q_proj/kernel")?),
-                k: up(dev, &a("k_proj/kernel")?),
-                v: up(dev, &a("v_proj/kernel")?),
-                gate: up(dev, &a("gate_proj/kernel")?),
+                qkvg: up(dev, &hcat(&[
+                    a("q_proj/kernel")?,
+                    a("k_proj/kernel")?,
+                    a("v_proj/kernel")?,
+                    a("gate_proj/kernel")?,
+                ])),
                 out: up(dev, &a("out_proj/kernel")?),
-                q_taps: up(dev, &a("q_taps")?),
-                k_taps: up(dev, &a("k_taps")?),
-                v_taps: up(dev, &a("v_taps")?),
+                qkv_taps: up(dev, &hcat(&[a("q_taps")?, a("k_taps")?, a("v_taps")?])),
                 q_norm: up(dev, &a("q_norm/scale")?),
                 k_norm: up(dev, &a("k_norm/scale")?),
             };
@@ -200,11 +191,27 @@ impl Needle {
                 d4: up(dev, &h("d4")?),
                 cond_u: up(dev, &h("cond_u")?),
                 cond_v: up(dev, &h("cond_v")?),
+                packed: None,
             };
+            let mut mlp = mlp;
+            if fused {
+                let cat = |names: &[&str]| -> Result<HostTensor> {
+                    let parts: Vec<HostTensor> = names.iter().map(|n| h(n)).collect::<Result<_>>()?;
+                    let mut shape = parts[0].shape.clone();
+                    shape.insert(0, parts.len());
+                    Ok(HostTensor { shape, data: parts.into_iter().flat_map(|p| p.data).collect() })
+                };
+                mlp.packed = Some((
+                    up(dev, &cat(&["d1", "d2", "b2", "d3", "d4"])?),
+                    up(dev, &cat(&["w1a", "w1b", "w2a", "w2b", "w3a", "w3b"])?),
+                ));
+            }
             let mhc = Mhc {
-                phi_pre: up(dev, &at("stack/mhc_phi_pre", l)?),
-                phi_post: up(dev, &at("stack/mhc_phi_post", l)?),
-                phi_res: up(dev, &at("stack/mhc_phi_res", l)?),
+                phi: up(dev, &hcat(&[
+                    at("stack/mhc_phi_pre", l)?,
+                    at("stack/mhc_phi_post", l)?,
+                    at("stack/mhc_phi_res", l)?,
+                ])),
                 b_pre: up(dev, &at("stack/mhc_b_pre", l)?),
                 b_post: up(dev, &at("stack/mhc_b_post", l)?),
                 b_res: up(dev, &at("stack/mhc_b_res", l)?),
@@ -246,6 +253,12 @@ impl Needle {
             engrams,
             perm1: int(perms.0),
             perm2: int(perms.1),
+            perms_f: {
+                let v: Vec<f32> = perms.0.iter().chain(perms.1).map(|&p| p as f32).collect();
+                let n = perms.0.len();
+                Tensor::from_data(TensorData::new(v, [2, n]), dev)
+            },
+            fused,
             config: cfg,
             device: device.clone(),
         })
@@ -277,8 +290,9 @@ impl Needle {
 
         let (ek, ev): (Vec<_>, Vec<_>) = self.engram_kv(tokens).into_iter().unzip();
         let (cos, sin) = self.rope(t);
-        let causal = mask_bias(dev, t, usize::MAX);
-        let local = mask_bias(dev, t, cfg.sliding_window);
+        let rep = cfg.num_heads / cfg.num_kv_heads;
+        let causal = mask_bias(dev, t, usize::MAX, rep);
+        let local = mask_bias(dev, t, cfg.sliding_window, rep);
 
         let lanes = cfg.mhc_lanes;
         let mut stream = x.clone().unsqueeze_dim::<4>(2).repeat_dim(2, lanes); // [1, T, lanes, d]
@@ -323,19 +337,32 @@ impl Needle {
         let post_off: Vec<f32> = onehot.iter().map(|o| -4.0 * (1.0 - o)).collect();
 
         let nx = rms_unit(stream.clone().reshape([b, t, n * c]));
+        let proj = linear(nx, &hc.phi);
         let hpre = sigmoid(
-            linear(nx.clone(), &hc.phi_pre).mul_scalar(hc.a_pre)
+            proj.clone().narrow(2, 0, n).mul_scalar(hc.a_pre)
                 + (hc.b_pre.clone() + row(dev, &pre_off)).unsqueeze::<3>(),
         );
         let u = (hpre.unsqueeze_dim::<4>(3) * stream.clone()).sum_dim(2).reshape([b, t, c]);
         let y = self.block(layer, u.clone(), mask, rope, engram) - u;
         let hpost = sigmoid(
-            linear(nx.clone(), &hc.phi_post).mul_scalar(hc.a_post)
+            proj.clone().narrow(2, n, n).mul_scalar(hc.a_post)
                 + (hc.b_post.clone() + row(dev, &post_off)).unsqueeze::<3>(),
         )
         .mul_scalar(2.0);
-        let res = linear(nx, &hc.phi_res).reshape([b, t, n, n]).mul_scalar(hc.a_res)
+        let res = proj.narrow(2, 2 * n, n * n).reshape([b, t, n, n]).mul_scalar(hc.a_res)
             + hc.b_res.clone().unsqueeze::<4>();
+        #[cfg(feature = "wgpu")]
+        if self.fused {
+            let bt = b * t;
+            return crate::kernels::mhc_mix(
+                res.reshape([bt, n, n]),
+                stream.reshape([bt, n, c]),
+                hpost.reshape([bt, n, 1]),
+                y.reshape([bt, 1, c]),
+                SINKHORN_ITERS as u32,
+            )
+            .reshape([b, t, n, c]);
+        }
         let hres = sinkhorn(res);
         hres.matmul(stream) + hpost.unsqueeze_dim::<4>(3) * y.unsqueeze_dim::<4>(2)
     }
@@ -370,23 +397,23 @@ impl Needle {
         let [b, t, _] = x.dims();
         let (h, kvh, qk, vd) = (cfg.num_heads, cfg.num_kv_heads, cfg.qk_head_dim, cfg.v_head_dim);
 
-        let q = causal_taps(linear(x.clone(), &a.q), &a.q_taps, 1);
-        let k = causal_taps(linear(x.clone(), &a.k), &a.k_taps, 1);
-        let v = causal_taps(linear(x.clone(), &a.v), &a.v_taps, 1);
-        let q = q.reshape([b, t, h, qk]).swap_dims(1, 2);
-        let k = k.reshape([b, t, kvh, qk]).swap_dims(1, 2);
-        let v = v.reshape([b, t, kvh, vd]).swap_dims(1, 2);
+        let (nq, nk, nv) = (h * qk, kvh * qk, kvh * vd);
+        let proj = linear(x, &a.qkvg);
+        let qkv = causal_taps(proj.clone().narrow(2, 0, nq + nk + nv), &a.qkv_taps, 1);
+        let gate = proj.narrow(2, nq + nk + nv, h * vd);
+        let q = qkv.clone().narrow(2, 0, nq).reshape([b, t, h, qk]).swap_dims(1, 2);
+        let k = qkv.clone().narrow(2, nq, nk).reshape([b, t, kvh, qk]).swap_dims(1, 2);
+        let v = qkv.narrow(2, nq + nk, nv).reshape([b, t, kvh, vd]).swap_dims(1, 2);
         let q = apply_rope(zc_norm(q, &a.q_norm), rope);
         let k = apply_rope(zc_norm(k, &a.k_norm), rope);
 
-        // GQA: query head i reads kv head i / (h / kvh).
+        // GQA without copying k/v: query heads sharing a kv head are consecutive, so view them
+        // as one taller query block per kv head. The mask is pre-tiled to match.
         let rep = h / kvh;
-        let k = k.unsqueeze_dim::<5>(2).repeat_dim(2, rep).reshape([b, h, t, qk]);
-        let v = v.unsqueeze_dim::<5>(2).repeat_dim(2, rep).reshape([b, h, t, vd]);
-
+        let q = q.reshape([b, kvh, rep * t, qk]);
         let scores = q.matmul(k.swap_dims(2, 3)).div_scalar((qk as f32).sqrt()) + mask.clone();
-        let out = softmax(scores, 3).matmul(v).swap_dims(1, 2).reshape([b, t, h * vd]);
-        let out = out * sigmoid(linear(x, &a.gate));
+        let out = softmax(scores, 3).matmul(v).reshape([b, h, t, vd]);
+        let out = out.swap_dims(1, 2).reshape([b, t, h * vd]) * sigmoid(gate);
         linear(out, &a.out)
     }
 
@@ -395,6 +422,10 @@ impl Needle {
         let n = self.config.hada_width();
         let x = x.reshape([b * t, d]);
         let cond = softmax(x.clone().matmul(m.cond_v.clone()), 1).matmul(m.cond_u.clone()).add_scalar(1.0);
+        #[cfg(feature = "wgpu")]
+        if let Some((vecs, mats)) = &m.packed {
+            return crate::kernels::hadamard_mlp(x, cond, vecs, mats, &self.perms_f).reshape([b, t, d]);
+        }
         let z = if n > d { Tensor::cat(vec![x.clone(), Tensor::zeros([b * t, n - d], &self.device)], 1) } else { x };
         let bc = |v: &Tensor<1>| v.clone().unsqueeze::<2>();
         let z = kron_apply(z.mul(bc(&m.d1)), &m.w[0]).select(1, self.perm1.clone());
@@ -474,8 +505,9 @@ fn kron_apply(z: Tensor<2>, (a, b): &(Tensor<2>, Tensor<2>)) -> Tensor<2> {
     out.swap_dims(1, 2).reshape([n, sa * sb])
 }
 
-/// Additive attention mask `[1, 1, T, T]`: causal, limited to `window` tokens back.
-fn mask_bias(dev: &Device, t: usize, window: usize) -> Tensor<4> {
+/// Additive attention mask `[1, 1, rep * T, T]`: causal, limited to `window` tokens back,
+/// tiled `rep` times down the rows for grouped query heads.
+fn mask_bias(dev: &Device, t: usize, window: usize, rep: usize) -> Tensor<4> {
     let mut m = vec![MASKED; t * t];
     for i in 0..t {
         for j in 0..=i {
@@ -484,7 +516,35 @@ fn mask_bias(dev: &Device, t: usize, window: usize) -> Tensor<4> {
             }
         }
     }
-    Tensor::from_data(TensorData::new(m, [1, 1, t, t]), dev)
+    let m = m.repeat(rep);
+    Tensor::from_data(TensorData::new(m, [1, 1, rep * t, t]), dev)
+}
+
+/// The fused GPU kernels are written for Needle 3's geometry.
+fn gpu_shapes_ok(cfg: &Config) -> bool {
+    #[cfg(feature = "wgpu")]
+    {
+        cfg.hada_width() == crate::kernels::HADA_N && cfg.hada_blocks() == (crate::kernels::HADA_B, crate::kernels::HADA_B)
+    }
+    #[cfg(not(feature = "wgpu"))]
+    {
+        let _ = cfg;
+        false
+    }
+}
+
+/// Concatenate 2-D host tensors along the last axis.
+fn hcat(parts: &[HostTensor]) -> HostTensor {
+    let rows = parts[0].shape[0];
+    let width: usize = parts.iter().map(|p| p.shape[1]).sum();
+    let mut data = Vec::with_capacity(rows * width);
+    for r in 0..rows {
+        for p in parts {
+            let w = p.shape[1];
+            data.extend_from_slice(&p.data[r * w..(r + 1) * w]);
+        }
+    }
+    HostTensor { shape: vec![rows, width], data }
 }
 
 /// Engram hash indices `[T][tables]`, tables ordered (order, head).

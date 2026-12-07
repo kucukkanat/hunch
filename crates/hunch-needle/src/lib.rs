@@ -5,6 +5,8 @@
 
 pub mod config;
 pub mod error;
+#[cfg(feature = "wgpu")]
+pub mod kernels;
 pub mod model;
 pub mod weights;
 

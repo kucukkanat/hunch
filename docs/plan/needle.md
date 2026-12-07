@@ -65,6 +65,31 @@ From [cactuscompute.com/needle](https://cactuscompute.com/needle) and the [fine-
   | 20 | 568 tok/s | 270 tok/s |
 
   WebGPU is slower than CPU because the pass launches many tiny kernels: Sinkhorn alone is 80 small reductions per layer, and the 4×4 lane mixes and 32×32 Kronecker matmuls are also small. Next steps: turn on Burn fusion, write custom WGSL kernels for Sinkhorn and the lane mixer, and add a KV cache.
+#### WebGPU speed work (2026-12-07)
+Benchmark: `cargo run -p hunch-needle --release --features wgpu --example bench -- wgpu`. Prefill tok/s at depth 20 (M-series Mac). Every step keeps parity with the reference.
+
+| Change | 1 token | 64 | 256 | 1024 |
+|---|---|---|---|---|
+| Baseline (no fusion) | 16 (63 ms) | 293 | 901 | 1,866 |
+| + Burn `fusion` and `autotune` | 20 (50 ms) | 1,506 | 2,941 | 4,442 |
+| + Sinkhorn computed in linear space, not log space (same math, about 4× fewer ops) | 29 (35 ms) | 1,887 | – | 4,734 |
+| + `mhc_mix` CubeCL kernel (Sinkhorn and lane write-back in one launch) | 45 (22 ms) | 2,211 | 3,431 | 5,118 |
+| + merged projections, one-pad conv, GQA without copying k/v | 49 (21 ms) | 2,510 | 3,950 | 4,741 |
+| + `hadamard_mlp` CubeCL kernel (whole MLP, one workgroup per token) | **72 (14 ms)** | **2,617** | **3,921** | **4,649** |
+| *CPU (Flex), for reference* | *207 (4.8 ms)* | *597* | *605* | *417* |
+
+- **The kernels** are in `crates/hunch-needle/src/kernels.rs`, built on Burn's `#[backend_extension(Cube, Fusion)]`. They are used on any non-CPU device when built with the `wgpu` feature. CPU and autodiff keep the composed path, which stays the reference implementation for training.
+- **Sinkhorn needs all 20 iterations.** At 10 iterations the logits are already 5% off, so we can't trade accuracy for speed there.
+- **Where the time goes now** (1 token, depth 20): attention about 7.6 ms, the remaining MLP glue and mHC about 4 ms. At 256 tokens, attention is more than half the time.
+- **New finding: kernels recompile for every new sequence length.** Fusion and autotune are compiled per shape, so naive generation compiles new kernels at every step (about 0.45 s each the first time). The KV cache must use a fixed-capacity buffer with masking, or lengths padded to fixed sizes.
+- **At 1 token, CPU still beats WebGPU** (4.8 ms vs 14 ms). Decode on the GPU needs a fused attention-with-KV-cache kernel and fused norm/RoPE before it wins.
+
+**Next:**
+1. KV cache with a fixed-capacity buffer (no per-step recompiles).
+2. A fused decode-attention kernel (q/k norm, RoPE, attention over the cache, gate).
+3. Pick CPU or GPU per call by size until GPU decode wins.
+4. Run the same benchmarks in a real browser on WebGPU through `hunch-wasm`.
+
 - **Not covered yet:** the confidence head, the embedding path (Needle 3 has no embedding head, so embeddings come from the confidence probe pool), and a native SentencePiece tokenizer. Golden token ids currently come from the reference.
 
 ### Phase 1: Inference port (`hunch-core` rewrite)

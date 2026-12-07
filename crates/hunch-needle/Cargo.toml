@@ -13,7 +13,9 @@ serde_json.workspace = true
 safetensors.workspace = true
 thiserror.workspace = true
 half.workspace = true
+burn-cubecl = { version = "0.22.1", optional = true }
+cubecl = { version = "0.11.4", optional = true, default-features = false, features = ["stdlib"] }
 
 [features]
 default = []
-wgpu = ["burn/wgpu"]
+wgpu = ["burn/wgpu", "burn/fusion", "burn/autotune", "burn/extension", "dep:burn-cubecl", "dep:cubecl"]
