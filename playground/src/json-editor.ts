@@ -195,7 +195,7 @@ export function jsonEditor(o: EditorOptions): EditorHandle {
   const lintEl = h("div", { class: "je-lint", "aria-live": "polite" });
   const root = h(
     "div",
-    { class: "je" },
+    { class: "je", "data-editor": o.id },
     h("div", { class: "je-bar" }, o.label && h("span", { class: "je-label" }, o.label), h("div", { class: "seg", role: "group", "aria-label": "Editor view" }, objBtn, rawBtn), h("span", { class: "je-sp" }), expandBtn, collapseBtn, formatBtn),
     o.roles ? h("div", { class: "je-legend" }, roleLegend()) : null,
     scroll,

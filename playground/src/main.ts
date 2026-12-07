@@ -12,6 +12,7 @@ import { isObj, parseJson } from "./json";
 import { LANGS, type Lang, highlightSnippet, snippet } from "./snippets";
 import { dataTab, inferQuestions, openRow, resetDataView } from "./labeling";
 import { findMismatches, ignoredLabels } from "./mismatch";
+import { inspectorOn, setInspector, startTestIds } from "./testids";
 
 const svgNS = "http://www.w3.org/2000/svg";
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -842,7 +843,7 @@ function renderPage() {
       h("a", { class: "brand", href: "../" }, h("b", {}, "hunch"), h("span", {}, "playground")),
       h("div", { class: "tiers", role: "group", "aria-label": "Model tier" }, tiers),
       h("div", { id: "status", class: "status", "aria-live": "polite" }),
-      h("nav", {}, h("a", { href: "../" }, "Docs"), h("a", { href: "https://github.com/kucukkanat/hunch" }, "GitHub")),
+      h("nav", {}, h("button", { type: "button", class: `tid-toggle${inspectorOn() ? " on" : ""}`, title: "Show the data-testid of every element (Alt+Shift+T). Alt+click or C copies the one under the pointer.", onclick: () => { setInspector(!inspectorOn()); render(); } }, "Test IDs"), h("a", { href: "../" }, "Docs"), h("a", { href: "https://github.com/kucukkanat/hunch" }, "GitHub")),
     ),
     h(
       "div",
@@ -874,4 +875,5 @@ function renderPage() {
   if (S.tab === "data") renderCurves();
 }
 
+startTestIds();
 boot();
