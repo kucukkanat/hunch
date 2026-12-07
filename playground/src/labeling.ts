@@ -8,6 +8,8 @@ import { isObj, parseJsonl } from "./json";
 import { jsonBlock, jsonEditor } from "./json-editor";
 import { lintQuestions, lintRows } from "./lint";
 import { type Mismatch, findMismatches, ignoredLabels } from "./mismatch";
+import { type RoleInfo, hideRoleTip, highlightLink, showRoleTip } from "./roles";
+import { anatomy } from "./anatomy";
 
 type Q = Questions[string];
 type Labels = Record<string, unknown>;
@@ -45,6 +47,7 @@ const DV = {
   sel: undefined as Sel | undefined,
   explain: localStorage.getItem("hunch-pg:explain") !== "hidden",
   mmAll: false,
+  anatomy: false,
 };
 /** Model guesses per state (JSON), as label values plus a short confidence note. */
 const SUGG = new Map<string, { labels: Labels; conf: Record<string, string> } | "pending" | "error">();
@@ -86,6 +89,22 @@ const skey = (s: unknown) => (typeof s === "string" ? s : JSON.stringify(s));
 const HL = ["var(--hl-1)", "var(--hl-2)", "var(--hl-3)", "var(--hl-4)", "var(--hl-5)", "var(--hl-6)"];
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+
+/**
+ * Makes `el` a linked name: hovering or focusing it lights up every place the same name appears
+ * (data-link) and explains it. `extra` is computed on demand (e.g. row counts).
+ */
+function linked<T extends HTMLElement>(el: T, link: string, info: Omit<RoleInfo, "role" | "link">, name: string, extra?: () => string | undefined): T {
+  el.dataset.link = link;
+  const full: RoleInfo = { role: "name", link, ...info };
+  const on = (x: number, y: number) => (showRoleTip(full, x, y, name, extra?.()), highlightLink(link));
+  const off = () => (hideRoleTip(), highlightLink(""));
+  el.addEventListener("mouseenter", (e) => on(e.clientX, e.clientY));
+  el.addEventListener("mouseleave", off);
+  el.addEventListener("focus", () => { const r = el.getBoundingClientRect(); on(r.left, r.bottom - 10); });
+  el.addEventListener("blur", off);
+  return el;
+}
 
 // ---------------------------------------------------------------------------------------------
 // labels <-> options
@@ -265,6 +284,32 @@ export function dataTab(ctx: DataCtx): HTMLElement {
     return n === 0 ? "none" : n === names().length ? "done" : "part";
   }
 
+  // ------------------------------------------------------------------ linked names
+  /** Question name: hover shows what it is and lights up the same name everywhere on the page. */
+  function qLink<T extends HTMLElement>(el: T, name: string, hint = ""): T {
+    return linked(el, `q:${name}`, { title: "Your question name", detail: "Every row's answers uses exactly this spelling." }, name, () => `Labeled in ${plural(R().filter((r) => answered(r, name)).length, "row")}. ${hint}`.trim());
+  }
+  /** A choice option or span label. Yes/no and score levels are defined by position, not by name. */
+  function optLink<T extends HTMLElement>(el: T, name: string, key: string, hint = ""): T {
+    const q = Qs()[name];
+    if (!q || (q.type !== "choice" && q.type !== "spans")) return el;
+    const spans = q.type === "spans";
+    const known = options(q).find((o) => o[0] === key);
+    el.removeAttribute("title");
+    return linked(
+      el,
+      `${spans ? "label" : "opt"}:${name}:${key}`,
+      known
+        ? { title: spans ? "Your span label" : "Your option", detail: spans ? `Rows mark pieces of text with {"label": "${key}"} in "${name}", spelled exactly like this.` : `Rows answer "${name}" with exactly this spelling. Rename it in Edit question to update every row.` }
+        : { title: "Not one of the options", detail: `"${name}" has no ${spans ? "label" : "option"} spelled "${key}", so these labels are ignored when you train.` },
+      key,
+      () => {
+        const n = R().filter((r) => keysOf(q, (r.answers as Labels)?.[name]).includes(key)).length;
+        return [known?.[2], `Used in ${plural(n, "row")}.`, hint].filter(Boolean).join(" · ");
+      },
+    );
+  }
+
   function lintIndex() {
     const issues = lintRows(R(), Qs() as Record<string, unknown>);
     const byRow = new Map<number, string[]>();
@@ -300,6 +345,9 @@ export function dataTab(ctx: DataCtx): HTMLElement {
   }
 
   function paint() {
+    // the hovered element is about to be replaced and will never get its mouseleave
+    hideRoleTip();
+    highlightLink("");
     const listScroll = root.querySelector<HTMLElement>(".lab-items")?.scrollTop ?? 0;
     const review = lintIndex();
     const mm = findMismatches(Qs(), R(), (rs) => inferQuestions(rs, Qs()));
@@ -412,6 +460,12 @@ export function dataTab(ctx: DataCtx): HTMLElement {
       ex && first
         ? h("p", { class: "muted" }, "A row is one filled-in example. Answer keys must be question names; a row may skip questions. Label below with the keyboard, or start from your own data with ", h("b", {}, "+ Add examples"), ".")
         : null,
+      h(
+        "div",
+        { class: "ex-anat" },
+        h("button", { type: "button", class: "linkish", "aria-expanded": DV.anatomy, onclick: () => ((DV.anatomy = !DV.anatomy), paint()) }, DV.anatomy ? "Hide the anatomy of a row" : "Show the anatomy of a row"),
+        DV.anatomy && (R()[DV.cursor] ? anatomy(Qs(), R()[DV.cursor], DV.cursor) : anatomy(Qs(), R()[0], 0)),
+      ),
     );
   }
 
@@ -436,19 +490,24 @@ export function dataTab(ctx: DataCtx): HTMLElement {
         const label = opt ? (q.type === "score" ? `${opt[1]} · ${opt[2]}` : opt[1]) : `${k} (not an option)`;
         const lvl = !known.has(k) ? "bad" : c === 0 ? "bad" : c < 20 ? "low" : c < 50 ? "ok" : "good";
         const on = DV.filter.kind === "value" && DV.filter.q === name && DV.filter.v === k;
-        return h(
-          "button",
-          { type: "button", class: `rd-bar ${lvl}${on ? " on" : ""}`, title: `${c} ${c === 1 ? "row" : "rows"} · click to show them`, onclick: () => ((DV.filter = on ? { kind: "all" } : { kind: "value", q: name, v: k }), (DV.view = DV.view === "json" ? "label" : DV.view), (DV.page = 0), paint()) },
-          h("span", { class: "rd-name" }, label),
-          h("span", { class: "rd-track" }, h("i", { style: { width: `${(c / max) * 100}%` } })),
-          h("span", { class: "rd-n" }, String(c)),
+        return optLink(
+          h(
+            "button",
+            { type: "button", class: `rd-bar ${lvl}${on ? " on" : ""}`, title: `${c} ${c === 1 ? "row" : "rows"} · click to show them`, onclick: () => ((DV.filter = on ? { kind: "all" } : { kind: "value", q: name, v: k }), (DV.view = DV.view === "json" ? "label" : DV.view), (DV.page = 0), paint()) },
+            h("span", { class: "rd-name" }, label),
+            h("span", { class: "rd-track" }, h("i", { style: { width: `${(c / max) * 100}%` } })),
+            h("span", { class: "rd-n" }, String(c)),
+          ),
+          name,
+          k,
+          "Click to show them.",
         );
       });
       const tip = zero.length ? `No examples of ${zero.slice(0, 3).join(", ")}${zero.length > 3 ? "…" : ""} yet: the model can't learn ${zero.length === 1 ? "it" : "them"}.` : low.length ? `Under 20 examples: ${low.slice(0, 3).join(", ")}${low.length > 3 ? "…" : ""}.` : "";
       return h(
         "div",
         { class: "rd-card" },
-        h("div", { class: "rd-head" }, h("b", {}, name), h("span", { class: "chip" }, describe(q)), h("span", { class: "rd-cov" }, `${labeled}/${rows.length} labeled`), h("button", { type: "button", class: "linkish", onclick: () => questionDialog(name) }, "Edit")),
+        h("div", { class: "rd-head" }, qLink(h("b", { tabindex: 0 }, name), name), h("span", { class: "chip" }, describe(q)), h("span", { class: "rd-cov" }, `${labeled}/${rows.length} labeled`), h("button", { type: "button", class: "linkish", onclick: () => questionDialog(name) }, "Edit")),
         h("div", { class: "rd-bars" }, bars),
         tip && h("div", { class: `rd-tip ${zero.length ? "bad" : "low"}` }, tip),
       );
@@ -716,7 +775,7 @@ export function dataTab(ctx: DataCtx): HTMLElement {
           "div",
           { class: "opts-row" },
           opts.map(([key, , d], j) =>
-            h("button", { type: "button", class: "opt", style: { "--c": HL[j % HL.length] }, title: d || key, disabled: !DV.sel, onclick: () => addSpan(r, name, key) }, j < 9 && h("kbd", {}, String(j + 1)), h("span", { class: "sw" }), key),
+            optLink(h("button", { type: "button", class: "opt", style: { "--c": HL[j % HL.length] }, title: d || key, disabled: !DV.sel, onclick: () => addSpan(r, name, key) }, j < 9 && h("kbd", {}, String(j + 1)), h("span", { class: "sw" }), key), name, key),
           ),
         ),
         h(
@@ -732,7 +791,7 @@ export function dataTab(ctx: DataCtx): HTMLElement {
               spans.map((s, j) => {
                 const loc = resolveSpan(s, fields);
                 const txt = loc ? fields.find((f) => f.path === loc.path)!.text.slice(loc.start, loc.end) : String(s.text ?? "?");
-                return h("span", { class: "span-chip", style: { "--c": HL[Math.max(0, opts.findIndex((o) => o[0] === s.label)) % HL.length] } }, h("b", {}, String(s.label)), ` ${txt}`, h("button", { type: "button", "aria-label": "Remove span", onclick: () => (setAnswer(r, name, spans.length > 1 ? spans.filter((_, x) => x !== j) : undefined), paint()) }, "×"));
+                return h("span", { class: "span-chip", style: { "--c": HL[Math.max(0, opts.findIndex((o) => o[0] === s.label)) % HL.length] } }, optLink(h("b", {}, String(s.label)), name, String(s.label)), ` ${txt}`, h("button", { type: "button", "aria-label": "Remove span", onclick: () => (setAnswer(r, name, spans.length > 1 ? spans.filter((_, x) => x !== j) : undefined), paint()) }, "×"));
               }),
             )
           : null,
@@ -750,23 +809,27 @@ export function dataTab(ctx: DataCtx): HTMLElement {
         opts.map(([key, label, d], j) => {
           const on = cur.includes(key);
           const g = !on && guess.includes(key);
-          return h(
-            "button",
-            { type: "button", class: `opt${on ? " on" : ""}${g ? " sugg" : ""}`, title: d || label, "aria-pressed": on, onclick: () => ((DV.active = k), pick(r, name, q, key)) },
-            j < 9 && h("kbd", {}, String(j + 1)),
-            label,
-            q.type === "score" && d ? h("small", {}, d) : null,
-            g && sugg?.conf[name] ? h("em", {}, `guess ${sugg.conf[name]}`) : null,
+          return optLink(
+            h(
+              "button",
+              { type: "button", class: `opt${on ? " on" : ""}${g ? " sugg" : ""}`, title: d || label, "aria-pressed": on, onclick: () => ((DV.active = k), pick(r, name, q, key)) },
+              j < 9 && h("kbd", {}, String(j + 1)),
+              label,
+              q.type === "score" && d ? h("small", {}, d) : null,
+              g && sugg?.conf[name] ? h("em", {}, `guess ${sugg.conf[name]}`) : null,
+            ),
+            name,
+            key,
           );
         }),
         q.type === "choice" ? newOption(r, name, q) : null,
-        cur.some((c) => !opts.find((o) => o[0] === c)) ? h("span", { class: "opt on bad", title: "This label is not one of the options" }, `${cur[0]} (not an option)`) : null,
+        cur.some((c) => !opts.find((o) => o[0] === c)) ? optLink(h("span", { class: "opt on bad", title: "This label is not one of the options", tabindex: 0 }, `${cur[0]} (not an option)`), name, cur[0]) : null,
       );
     }
     return h(
       "section",
       { class: `lq${active ? " active" : ""}${cur.length ? " done" : ""}`, onclick: () => { if (DV.active !== k) { DV.active = k; paint(); root.querySelector<HTMLElement>(".lab-card")?.focus({ preventScroll: true }); } } },
-      h("header", {}, h("b", {}, name), h("span", { class: "chip" }, describe(q)), h("span", { class: "ins" }, q.instructions || h("i", {}, "no instructions yet")), cur.length ? h("button", { type: "button", class: "linkish", onclick: (e: Event) => (e.stopPropagation(), setAnswer(r, name, undefined), paint()) }, "clear") : h("span", { class: "muted small" }, "not labeled")),
+      h("header", {}, qLink(h("b", { tabindex: 0 }, name), name), h("span", { class: "chip" }, describe(q)), h("span", { class: "ins" }, q.instructions || h("i", {}, "no instructions yet")), cur.length ? h("button", { type: "button", class: "linkish", onclick: (e: Event) => (e.stopPropagation(), setAnswer(r, name, undefined), paint()) }, "clear") : h("span", { class: "muted small" }, "not labeled")),
       body,
     );
   }
@@ -863,13 +926,14 @@ export function dataTab(ctx: DataCtx): HTMLElement {
     const qs = Object.entries(Qs());
     const pages = Math.max(1, Math.ceil(list.length / PAGE));
     DV.page = Math.min(DV.page, pages - 1);
-    const cell = (q: Q, v: unknown) => {
+    const cell = (n: string, q: Q, v: unknown) => {
       if (v === undefined || v === null) return h("span", { class: "muted" }, "—");
       const ks = keysOf(q, v);
       if (q.type === "noul") return h("span", { class: `val ${ks[0] === "true" ? "yes" : "no"}` }, ks[0] === "true" ? "yes" : "no");
       if (q.type === "spans") return h("span", { class: "val" }, ks.length ? ks.join(", ") : "none");
       const known = options(q).some((o) => o[0] === ks[0]);
-      return h("span", { class: `val${known ? "" : " bad"}` }, ks[0] ?? JSON.stringify(v));
+      const el = h("span", { class: `val${known ? "" : " bad"}` }, ks[0] ?? JSON.stringify(v));
+      return q.type === "choice" && ks[0] !== undefined ? optLink(el, n, ks[0]) : el;
     };
     return h(
       "div",
@@ -881,14 +945,14 @@ export function dataTab(ctx: DataCtx): HTMLElement {
         h(
           "table",
           { class: "data lab-table" },
-          h("tr", {}, h("th", {}, "#"), h("th", {}, "state ", h("small", {}, "input")), qs.map(([n, q]) => h("th", {}, h("button", { type: "button", class: "th-btn", title: "Edit this question", onclick: () => questionDialog(n) }, n), h("small", {}, describe(q))))),
+          h("tr", {}, h("th", {}, "#"), h("th", {}, "state ", h("small", {}, "input")), qs.map(([n, q]) => h("th", {}, qLink(h("button", { type: "button", class: "th-btn", "aria-label": `Edit question ${n}`, onclick: () => questionDialog(n) }, n), n, "Click to edit it."), h("small", {}, describe(q))))),
           list.slice(DV.page * PAGE, DV.page * PAGE + PAGE).map((i) =>
             h(
               "tr",
               { class: review.has(i) ? "rv" : "", onclick: () => { DV.view = "label"; go(i); } },
               h("td", { class: "muted" }, String(i + 1)),
               h("td", { class: "state" }, preview(rows[i].state)),
-              qs.map(([n, q]) => { const why = bad.get(`${i}\u0000${n}`); return h("td", { class: why ? "cell-bad" : "", title: why }, cell(q, (rows[i].answers as Labels)?.[n])); }),
+              qs.map(([n, q]) => { const why = bad.get(`${i}\u0000${n}`); return h("td", { class: why ? "cell-bad" : "", title: why }, cell(n, q, (rows[i].answers as Labels)?.[n])); }),
             ),
           ),
         ),
@@ -960,12 +1024,19 @@ export function dataTab(ctx: DataCtx): HTMLElement {
           if (!qName) return void (err.textContent = "Give the question a name.");
           if (qName !== name && qName in Qs()) return void (err.textContent = `A question named “${qName}” already exists.`);
           if (res.errors) return void (err.textContent = "Fix the errors above first.");
+          // An option or span label renamed in the definition: offer to carry every row's labels along.
+          const ren = isNew ? undefined : optionRename(Qs()[name!], res.value as Q);
+          const hits = ren ? R().filter((r) => usesOption((r.answers as Labels)?.[name!], ren[0])) : [];
+          const carry = ren && hits.length > 0 && confirm(`Rename “${ren[0]}” to “${ren[1]}” in ${plural(hits.length, "row")} too?`);
+          if (carry) UNDO = { questions: structuredClone(Qs()), rows: structuredClone(R()), msg: `Renamed “${ren[0]}” to “${ren[1]}” in ${plural(hits.length, "row")}` };
+          if (carry) for (const r of hits) (r.answers as Labels)[name!] = renameOption((r.answers as Labels)[name!], ren[0], ren[1]);
           const next: Questions = {};
           for (const [k, v] of Object.entries(Qs())) next[k === name ? qName : k] = k === name ? (res.value as Q) : v;
           if (isNew) next[qName] = res.value as Q;
           // Renaming keeps every row's label attached.
           if (!isNew && qName !== name) for (const r of R()) { const a = r.answers as Labels; if (a && name! in a) { a[qName] = a[name!]; delete a[name!]; } }
           ctx.setQuestions(next);
+          ctx.changed();
           close();
           paint();
         } }, isNew ? "Add question" : "Save"),
@@ -1074,6 +1145,39 @@ export function dataTab(ctx: DataCtx): HTMLElement {
 
   paint();
   return root;
+}
+
+// ---------------------------------------------------------------------------------------------
+// option / span label renames
+// ---------------------------------------------------------------------------------------------
+/**
+ * [old, new] when exactly one option (or span label) of a choice/spans question was renamed:
+ * one key gone and one new key in the same position. Anything else (type change, several edits,
+ * score levels added or removed) is not a rename.
+ */
+function optionRename(a: Q | undefined, b: Q): [string, string] | undefined {
+  if (!a || !isObj(b) || a.type !== b.type || (a.type !== "choice" && a.type !== "spans")) return undefined;
+  if (!isObj(a.criteria) || !isObj(b.criteria)) return undefined;
+  const ak = Object.keys(a.criteria);
+  const bk = Object.keys(b.criteria);
+  const gone = ak.filter((k) => !bk.includes(k));
+  const added = bk.filter((k) => !ak.includes(k));
+  if (gone.length !== 1 || added.length !== 1 || ak.indexOf(gone[0]) !== bk.indexOf(added[0])) return undefined;
+  return [gone[0], added[0]];
+}
+
+/** Whether a stored answer uses `opt`: a choice value, a soft label's key, or a span's label. */
+function usesOption(v: unknown, opt: string): boolean {
+  if (v === opt) return true;
+  if (isObj(v) && isObj(v.probabilities)) return opt in v.probabilities;
+  return Array.isArray(v) && v.some((s) => isObj(s) && s.label === opt);
+}
+
+function renameOption(v: unknown, from: string, to: string): unknown {
+  if (v === from) return to;
+  if (isObj(v) && isObj(v.probabilities)) return { ...v, probabilities: Object.fromEntries(Object.entries(v.probabilities).map(([k, p]) => [k === from ? to : k, p])) };
+  if (Array.isArray(v)) return v.map((s) => (isObj(s) && s.label === from ? { ...s, label: to } : s));
+  return v;
 }
 
 function offsetIn(root: HTMLElement, node: Node, off: number): number {
